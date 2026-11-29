@@ -827,6 +827,54 @@ textarea {
 .task-edit-wide {
   grid-column: 1 / -1;
 }
+.time-field {
+  display: flex;
+  align-items: stretch;
+  height: 44px;
+  overflow: hidden;
+  border: 1px solid #d8dde8;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.time-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px 0 10px;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  outline: none;
+}
+
+.time-field input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.65;
+}
+
+.time-steppers {
+  display: flex;
+  flex-direction: column;
+  width: 28px;
+  border-left: 1px solid #eceff5;
+}
+
+.time-steppers button {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: #f7f8fb;
+  color: #4f5b70;
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.time-steppers button:hover {
+  background: #eef2ff;
+  color: #103ae1;
+}
+
 .task-edit-actions {
   grid-column: 1 / -1;
   display: flex;

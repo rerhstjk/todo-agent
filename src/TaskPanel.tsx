@@ -57,8 +57,12 @@ const GROUP_META: Record<DueBucket | "done", { label: string }> = {
 
 const OPEN_GROUPS: Exclude<DueBucket, "overdue">[] = ["today", "tomorrow", "week", "more"];
 
-const HOURS = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, "0"));
-const MINUTES = Array.from({ length: 12 }, (_, index) => String(index * 5).padStart(2, "0"));
+/** 把 HH:mm 往后/往前拨若干分钟，空值从 09:00 开始算。 */
+function bumpTime(value: string, minutes: number): string {
+  const [hourText = "09", minuteText = "00"] = (value || "09:00").split(":");
+  const total = (Number(hourText) * 60 + Number(minuteText) + minutes + 24 * 60) % (24 * 60);
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
 
 type EditDraft = {
   title: string;
@@ -504,48 +508,36 @@ export function TaskPanel({
             </label>
             <label>
               开始时刻
-              <span className="time-selects">
-                <select
-                  aria-label="开始时刻的小时"
-                  value={draft.startTime ? draft.startTime.slice(0, 2) : ""}
-                  onChange={(event) => {
-                    const hour = event.target.value;
-                    const minute = draft.startTime ? draft.startTime.slice(3, 5) : "";
-                    setDraft({
-                      ...draft,
-                      startTime: hour && minute ? `${hour}:${minute}` : "",
-                    });
-                  }}
-                >
-                  <option value="">时</option>
-                  {HOURS.map((hour) => (
-                    <option value={hour} key={hour}>
-                      {hour}
-                    </option>
-                  ))}
-                </select>
-                <span className="time-colon" aria-hidden="true">
-                  :
+              <span className="time-field">
+                <input
+                  type="time"
+                  step={60}
+                  aria-label="开始时刻"
+                  value={draft.startTime}
+                  onChange={(event) => setDraft({ ...draft, startTime: event.target.value })}
+                />
+                <span className="time-steppers">
+                  <button
+                    type="button"
+                    aria-label="开始时刻往后调 30 分钟"
+                    title="往后调 30 分钟"
+                    onClick={() =>
+                      setDraft({ ...draft, startTime: bumpTime(draft.startTime, 30) })
+                    }
+                  >
+                    ▴
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="开始时刻往前调 30 分钟"
+                    title="往前调 30 分钟"
+                    onClick={() =>
+                      setDraft({ ...draft, startTime: bumpTime(draft.startTime, -30) })
+                    }
+                  >
+                    ▾
+                  </button>
                 </span>
-                <select
-                  aria-label="开始时刻的分钟"
-                  value={draft.startTime ? draft.startTime.slice(3, 5) : ""}
-                  onChange={(event) => {
-                    const minute = event.target.value;
-                    const hour = draft.startTime ? draft.startTime.slice(0, 2) : "";
-                    setDraft({
-                      ...draft,
-                      startTime: hour && minute ? `${hour}:${minute}` : "",
-                    });
-                  }}
-                >
-                  <option value="">分</option>
-                  {MINUTES.map((minute) => (
-                    <option value={minute} key={minute}>
-                      {minute}
-                    </option>
-                  ))}
-                </select>
               </span>
             </label>
             <label>
