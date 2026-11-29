@@ -57,21 +57,25 @@ const GROUP_META: Record<DueBucket | "done", { label: string }> = {
 
 const OPEN_GROUPS: Exclude<DueBucket, "overdue">[] = ["today", "tomorrow", "week", "more"];
 
-/** 把 HH:mm 往后/往前拨若干分钟，空值从 09:00 开始算。 */
-function bumpTime(value: string, minutes: number): string {
-  const [hourText = "09", minuteText = "00"] = (value || "09:00").split(":");
-  const total = (Number(hourText) * 60 + Number(minuteText) + minutes + 24 * 60) % (24 * 60);
-  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
-}
-
 type EditDraft = {
   title: string;
   startDate: string;
-  startTime: string;
+  hour: string;
+  minute: string;
   priority: "low" | "normal" | "high";
   effort: string;
   note: string;
 };
+
+/** 小时/分钟两个格子分别校验，提交时再拼成 HH:mm。 */
+function buildStartTime(hourText: string, minuteText: string): string | null {
+  if (hourText.trim() === "" && minuteText.trim() === "") return null;
+  const hour = Number(hourText === "" ? 0 : hourText);
+  const minute = Number(minuteText === "" ? 0 : minuteText);
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) return null;
+  if (!Number.isInteger(minute) || minute < 0 || minute > 59) return null;
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
 
 export function TaskPanel({
   tasks,
@@ -229,7 +233,8 @@ export function TaskPanel({
     setDraft({
       title: task.title,
       startDate: task.startDate ?? "",
-      startTime: task.startTime ?? "",
+      hour: task.startTime ? task.startTime.slice(0, 2) : "",
+      minute: task.startTime ? task.startTime.slice(3, 5) : "",
       priority: task.priority ?? "normal",
       effort: typeof task.effort === "number" ? `${task.effort}` : "",
       note: task.note ?? "",
@@ -244,7 +249,7 @@ export function TaskPanel({
     await onEdit(task, {
       title,
       startDate: draft.startDate || null,
-      startTime: draft.startTime || null,
+      startTime: buildStartTime(draft.hour, draft.minute),
       priority: draft.priority,
       effort: effort === "" ? null : Number(effort),
       note: draft.note.trim() === "" ? null : draft.note,
@@ -508,36 +513,57 @@ export function TaskPanel({
             </label>
             <label>
               开始时刻
-              <span className="time-field">
+              <span className="time-parts">
                 <input
-                  type="time"
-                  step={60}
-                  aria-label="开始时刻"
-                  value={draft.startTime}
-                  onChange={(event) => setDraft({ ...draft, startTime: event.target.value })}
+                  type="number"
+                  min={0}
+                  max={23}
+                  step={1}
+                  inputMode="numeric"
+                  aria-label="开始时刻的小时"
+                  placeholder="时"
+                  value={draft.hour}
+                  onChange={(event) =>
+                    setDraft({ ...draft, hour: event.target.value.replace(/\D/g, "").slice(0, 2) })
+                  }
+                  onBlur={() =>
+                    setDraft((current) => {
+                      if (!current) return current;
+                      const value = current.hour.trim();
+                      if (value === "") return current;
+                      const hour = Math.min(23, Math.max(0, Number(value) || 0));
+                      return { ...current, hour: String(hour).padStart(2, "0") };
+                    })
+                  }
                 />
-                <span className="time-steppers">
-                  <button
-                    type="button"
-                    aria-label="开始时刻往后调 30 分钟"
-                    title="往后调 30 分钟"
-                    onClick={() =>
-                      setDraft({ ...draft, startTime: bumpTime(draft.startTime, 30) })
-                    }
-                  >
-                    ▴
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="开始时刻往前调 30 分钟"
-                    title="往前调 30 分钟"
-                    onClick={() =>
-                      setDraft({ ...draft, startTime: bumpTime(draft.startTime, -30) })
-                    }
-                  >
-                    ▾
-                  </button>
+                <span className="time-colon" aria-hidden="true">
+                  :
                 </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={59}
+                  step={5}
+                  inputMode="numeric"
+                  aria-label="开始时刻的分钟"
+                  placeholder="分"
+                  value={draft.minute}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      minute: event.target.value.replace(/\D/g, "").slice(0, 2),
+                    })
+                  }
+                  onBlur={() =>
+                    setDraft((current) => {
+                      if (!current) return current;
+                      const value = current.minute.trim();
+                      if (value === "") return current;
+                      const minute = Math.min(59, Math.max(0, Number(value) || 0));
+                      return { ...current, minute: String(minute).padStart(2, "0") };
+                    })
+                  }
+                />
               </span>
             </label>
             <label>
