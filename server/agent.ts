@@ -39,27 +39,98 @@ export class ModelUnavailableError extends Error {
 }
 
 const MAX_TOOL_ROUNDS = 6;
-/** 只把最近 20 条消息带进模型，避免长对话把上下文撑爆。 */
-export const MAX_CONTEXT_MESSAGES = 20;
-/** 单条消息最多带 4000 字，20 条最多约 12k 字。 */
-export const MAX_CONTEXT_CHARS = 12_000;
-const MAX_MESSAGE_CHARS = 4_000;
+/** 模型窗口（token）。DeepSeek 当前为 128K，可用环境变量覆盖。 */
+const configuredContextTokens = Number(process.env.XIAOMING_CONTEXT_TOKENS);
+export const MODEL_CONTEXT_TOKENS =
+  Number.isFinite(configuredContextTokens) && configuredContextTokens > 0
+    ? configuredContextTokens
+    : 128_000;
+/** 只把窗口的一半留给输入，剩下的留给系统提示、工具结果和模型输出。 */
+export const CONTEXT_SAFETY_RATIO = 0.5;
+export const MAX_CONTEXT_TOKENS = Math.floor(MODEL_CONTEXT_TOKENS * CONTEXT_SAFETY_RATIO);
+/** 单条消息最多带 8000 token，避免一条超长消息挤掉整段对话。 */
+export const MAX_MESSAGE_TOKENS = 8_000;
+/** 单次工具结果的上限，防止 list_tasks 之类把预算一次性吃满。 */
+export const MAX_TOOL_RESULT_TOKENS = 6_000;
+const MESSAGE_OVERHEAD_TOKENS = 4;
 
+/**
+ * 粗略估算 token：中文/全角字符按 1 token、其他按 4 字符 1 token。
+ * 保守偏高估，宁可少带一点上下文，也不让请求超过模型窗口。
+ */
+export function estimateTokens(text: string): number {
+  let tokens = 0;
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    const wide =
+      (code >= 0x2e80 && code <= 0x9fff) ||
+      (code >= 0xf900 && code <= 0xfaff) ||
+      (code >= 0xff00 && code <= 0xffef) ||
+      (code >= 0x3000 && code <= 0x303f);
+    tokens += wide ? 1 : 0.25;
+  }
+  return Math.ceil(tokens);
+}
+
+/** 按 token 截断文本，保留完整的字符。 */
+export function truncateToTokens(text: string, maxTokens: number): string {
+  if (estimateTokens(text) <= maxTokens) return text;
+  let used = 0;
+  let output = "";
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    const wide =
+      (code >= 0x2e80 && code <= 0x9fff) ||
+      (code >= 0xf900 && code <= 0xfaff) ||
+      (code >= 0xff00 && code <= 0xffef) ||
+      (code >= 0x3000 && code <= 0x303f);
+    const cost = wide ? 1 : 0.25;
+    if (used + cost > maxTokens) break;
+    output += char;
+    used += cost;
+  }
+  return `${output}…`;
+}
+
+/** 只保留当前对话中放得下的最近消息，超过预算就从最旧的整条丢弃。 */
 export function contextWindow(messages: ChatMessage[]): ChatMessage[] {
-  const windowed = messages.slice(-MAX_CONTEXT_MESSAGES).map((message) => ({
+  const windowed = messages.map((message) => ({
     ...message,
-    content:
-      message.content.length > MAX_MESSAGE_CHARS
-        ? `${message.content.slice(0, MAX_MESSAGE_CHARS)}…`
-        : message.content,
+    content: truncateToTokens(message.content, MAX_MESSAGE_TOKENS),
   }));
-  let used = windowed.reduce((total, message) => total + message.content.length, 0);
-  while (windowed.length > 1 && used > MAX_CONTEXT_CHARS) {
+  let used = windowed.reduce(
+    (total, message) => total + estimateTokens(message.content) + MESSAGE_OVERHEAD_TOKENS,
+    0,
+  );
+  while (windowed.length > 1 && used > MAX_CONTEXT_TOKENS) {
     const dropped = windowed.shift();
     if (!dropped) break;
-    used -= dropped.content.length;
+    used -= estimateTokens(dropped.content) + MESSAGE_OVERHEAD_TOKENS;
   }
   return windowed;
+}
+
+function conversationTokens(conversation: ChatCompletionMessageParam[]): number {
+  return conversation.reduce((total, message) => {
+    const content =
+      typeof message.content === "string" ? message.content : JSON.stringify(message.content ?? "");
+    const toolCalls =
+      "tool_calls" in message && message.tool_calls ? JSON.stringify(message.tool_calls) : "";
+    return total + estimateTokens(content) + estimateTokens(toolCalls) + MESSAGE_OVERHEAD_TOKENS;
+  }, 0);
+}
+
+/**
+ * 每轮调用模型前再裁一次：工具调用会往对话里追加消息，
+ * 为保证请求始终在预算内，从最旧的整条开始丢，system 永远保留。
+ */
+function fitConversation(conversation: ChatCompletionMessageParam[]): void {
+  while (conversation.length > 2 && conversationTokens(conversation) > MAX_CONTEXT_TOKENS) {
+    conversation.splice(1, 1);
+    while (conversation.length > 2 && conversation[1]?.role === "tool") {
+      conversation.splice(1, 1);
+    }
+  }
 }
 
 const MODEL_TOOLS: ChatCompletionTool[] = toolSchemas;
@@ -71,8 +142,8 @@ function resolveMode(): AgentMode {
 }
 
 /**
- * 生成一轮回复。前端每次会把完整对话历史发过来，这里只取最近 20 条，
- * 避免上下文无限增长。
+ * 生成一轮回复。前端每次会把完整对话历史发过来，这里按 token 预算
+ * 只保留放得下的最近消息，避免上下文无限增长。
  */
 type ModelClient = ReturnType<typeof getModelClient>;
 
@@ -122,6 +193,7 @@ async function askModel(
 
   try {
     for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
+      fitConversation(conversation);
       const completion = await client.chat.completions.create({
         model,
         messages: conversation,
@@ -155,7 +227,7 @@ async function askModel(
         conversation.push({
           role: "tool",
           tool_call_id: call.id,
-          content: JSON.stringify(outcome),
+          content: truncateToTokens(JSON.stringify(outcome), MAX_TOOL_RESULT_TOKENS),
         });
       }
     }

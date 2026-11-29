@@ -6,7 +6,15 @@ import { after, test } from "node:test";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import type { ChatMessage } from "../shared/chat.ts";
 import { defaultActivity } from "./activity.ts";
-import { answer, contextWindow, createReply, systemPrompt } from "./agent.ts";
+import {
+  answer,
+  contextWindow,
+  createReply,
+  estimateTokens,
+  MAX_CONTEXT_TOKENS,
+  MAX_MESSAGE_TOKENS,
+  systemPrompt,
+} from "./agent.ts";
 import { createJsonTaskStore } from "./task-store.ts";
 import { toPublicTask } from "./task-view.ts";
 import { runTool } from "./tools.ts";
@@ -798,7 +806,7 @@ test("模型超时抛错时，auto 模式退回规则引擎", async () => {
   assert.equal(store.list()[0]?.title, "买牛奶");
 });
 
-test("长对话只把最近 20 条消息发给模型", async () => {
+test("长对话按 token 预算丢弃最旧的消息，保留最近的上下文", async () => {
   const { store } = fixture();
   const requests: { messages: { role: string; content: string }[] }[] = [];
   const client = {
@@ -814,29 +822,42 @@ test("长对话只把最近 20 条消息发给模型", async () => {
 
   const history = Array.from({ length: 40 }, (_, index) => ({
     role: index % 2 === 0 ? "user" : "assistant",
-    content: `消息${index}`,
+    content: `消息${index}${"长".repeat(2_000)}`,
   })) as ChatMessage[];
   const replyText = await answer(history, store, NOW, "llm", client);
   assert.equal(replyText, "好的");
-  assert.equal(requests[0]?.messages.length, 21);
-  assert.equal(requests[0]?.messages[0]?.role, "system");
-  assert.match(requests[0]?.messages.at(-1)?.content ?? "", /消息39/);
-  assert.doesNotMatch(requests[0]?.messages[1]?.content ?? "", /消息0/);
+  const sent = requests[0]?.messages ?? [];
+  assert.equal(sent[0]?.role, "system");
+  assert.ok(sent.length < 41, "应当丢掉最旧的消息");
+  assert.match(sent.at(-1)?.content ?? "", /消息39/);
+  assert.doesNotMatch(sent[1]?.content ?? "", /消息0/);
+  const inputTokens = sent
+    .slice(1)
+    .reduce((total, message) => total + estimateTokens(message.content), 0);
+  assert.ok(inputTokens <= MAX_CONTEXT_TOKENS);
 });
 
-test("超长消息会被截断，并优先保留最近的上下文", () => {
-  const single = contextWindow([{ role: "user", content: "长".repeat(5_000) }]);
-  assert.equal(single[0]?.content.length, 4_001);
+test("超长消息会被按 token 截断，整体预算内保留最近消息", () => {
+  const single = contextWindow([{ role: "user", content: "长".repeat(20_000) }]);
   assert.ok(single[0]?.content.endsWith("…"));
+  assert.ok(estimateTokens(single[0]?.content ?? "") <= MAX_MESSAGE_TOKENS + 1);
 
-  const history = Array.from({ length: 6 }, (_, index) => ({
+  const history = Array.from({ length: 40 }, (_, index) => ({
     role: index % 2 === 0 ? ("user" as const) : ("assistant" as const),
-    content: `第${index}条${"长".repeat(2_990)}`,
+    content: `第${index}条${"长".repeat(2_000)}`,
   }));
   const windowed = contextWindow(history);
-  assert.equal(windowed.length, 4);
-  assert.ok(windowed[0]?.content.startsWith("第2条"));
-  assert.ok(windowed.at(-1)?.content.startsWith("第5条"));
+  assert.ok(windowed.length < history.length);
+  assert.ok(windowed.at(-1)?.content.startsWith("第39条"));
+  assert.ok(!windowed[0]?.content.startsWith("第0条"));
+  const used = windowed.reduce((total, message) => total + estimateTokens(message.content), 0);
+  assert.ok(used <= MAX_CONTEXT_TOKENS);
+});
+
+test("token 估算对中文和英文都做保守估计", () => {
+  assert.equal(estimateTokens("你好"), 2);
+  assert.equal(estimateTokens("hello"), 2);
+  assert.ok(estimateTokens("你好 hello") > estimateTokens("hello"));
 });
 
 test("强制模型模式下没有密钥会直接报错，而不是走规则引擎", async () => {
