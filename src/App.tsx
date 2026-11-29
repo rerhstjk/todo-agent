@@ -74,6 +74,7 @@ export default function App() {
     return reminderPermission() === "granted";
   });
   const undoTimer = useRef<number | undefined>(undefined);
+  const updatedTimer = useRef<number | undefined>(undefined);
   const [panelWidth, setPanelWidth] = useState(() => {
     const saved = Number(window.localStorage.getItem("xiaoming.panelWidth.v2"));
     return Number.isFinite(saved) && saved >= 420 ? Math.min(860, saved) : 600;
@@ -227,9 +228,12 @@ export default function App() {
 
   const refreshTasks = useCallback(async () => {
     setTasksLoading(true);
+    window.clearTimeout(updatedTimer.current);
+    setTasksUpdatedAt(null);
     try {
       setTasks(await fetchTasks());
       setTasksUpdatedAt(Date.now());
+      updatedTimer.current = window.setTimeout(() => setTasksUpdatedAt(null), 4000);
       setTasksError("");
     } catch (cause) {
       setTasksError(cause instanceof Error ? cause.message : "读取清单失败。");
@@ -238,6 +242,8 @@ export default function App() {
     }
     void refreshTrash();
   }, [refreshTrash]);
+
+  useEffect(() => () => window.clearTimeout(updatedTimer.current), []);
 
   useEffect(() => {
     void refreshTasks();
