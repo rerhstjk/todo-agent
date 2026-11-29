@@ -2,7 +2,7 @@ import type {
   ChatCompletionMessageParam,
   ChatCompletionTool,
 } from "openai/resources/chat/completions";
-import type { ChatMessage } from "../shared/chat.ts";
+import type { ChatMessage, ChatMode } from "../shared/chat.ts";
 import {
   defaultActivity,
   describeActivity,
@@ -26,7 +26,7 @@ export type { ChatMessage } from "../shared/chat.ts";
  * 两层共用同一个 TaskStore，因此任务始终保存在 data/tasks.json 里。
  */
 
-export type AgentMode = "auto" | "rules" | "llm";
+export type AgentMode = ChatMode;
 
 /** 强制模型模式下，错误要原样回给前端，而不是变成笼统的 500。 */
 export class ModelUnavailableError extends Error {
@@ -62,9 +62,7 @@ export async function answer(
   client?: ModelClient,
 ): Promise<string> {
   if (mode === "llm" && !process.env.DEEPSEEK_API_KEY && !client) {
-    throw new ModelUnavailableError(
-      "强制模型模式（XIAOMING_MODE=llm）需要先在 .env 中填写 DEEPSEEK_API_KEY，然后重启服务。",
-    );
+    throw new ModelUnavailableError("请先在 .env 中填写 DEEPSEEK_API_KEY");
   }
   if (mode === "rules" || (mode === "auto" && !process.env.DEEPSEEK_API_KEY)) {
     return ruleReply(store, messages, now);
@@ -240,16 +238,21 @@ export function systemPrompt(now: Date): string {
   ].join("\n");
 }
 
-/** 兼容项目原有的调用方式：不传 store 时使用 data/tasks.json 这份清单。 */
-export async function reply(messages: ChatMessage[]): Promise<string> {
-  return answer(messages, defaultTaskStore());
+/** 兼容项目原有的调用方式：不传 store 时使用默认清单；mode 可逐轮覆盖。 */
+export async function reply(messages: ChatMessage[], mode?: ChatMode): Promise<string> {
+  return answer(messages, defaultTaskStore(), new Date(), mode ?? resolveMode());
 }
 
-/** 便于测试注入临时清单、固定时间和指定模式。 */
+/** 便于测试注入临时清单、固定时间和指定模式；每一轮还可以再覆盖一次模式。 */
 export function createReply(
   store: TaskStore,
   options: { mode?: AgentMode; clock?: () => Date } = {},
-): (messages: ChatMessage[]) => Promise<string> {
-  return (messages) =>
-    answer(messages, store, options.clock?.() ?? new Date(), options.mode ?? resolveMode());
+): (messages: ChatMessage[], mode?: ChatMode) => Promise<string> {
+  return (messages, requestedMode) =>
+    answer(
+      messages,
+      store,
+      options.clock?.() ?? new Date(),
+      requestedMode ?? options.mode ?? resolveMode(),
+    );
 }

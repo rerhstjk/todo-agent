@@ -46,13 +46,50 @@ header strong {
   font-size: 19px;
   letter-spacing: -0.045em;
 }
-header span {
+header > span {
   border-left: 1px solid #d6dae3;
   margin-left: 6px;
   padding-left: 16px;
   font-size: 14px;
   color: #515c71;
 }
+.modes {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: #eef1f6;
+}
+
+.mode {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #5c687d;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mode:hover:not(:disabled) {
+  color: #103ae1;
+}
+
+.mode.active {
+  background: #ffffff;
+  color: #103ae1;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(16 58 225 / 12%);
+}
+
+.mode:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 main {
   flex: 1;
   min-height: 0;
@@ -1219,6 +1256,28 @@ textarea {
   font-size: 11.5px;
   color: #8b95a8;
 }
+@media (max-width: 640px) {
+  header {
+    gap: 8px;
+    padding: 0 14px;
+  }
+
+  header strong {
+    font-size: 16px;
+  }
+
+  header > span {
+    padding-left: 10px;
+    margin-left: 2px;
+    font-size: 12.5px;
+  }
+
+  .mode {
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+}
+
 @media (max-width: 900px) {
   .calendar-day {
     min-height: 62px;

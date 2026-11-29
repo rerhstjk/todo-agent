@@ -805,9 +805,24 @@ test("强制模型模式下没有密钥会直接报错，而不是走规则引�
   try {
     await assert.rejects(
       answer([{ role: "user", content: "记一下买牛奶" }], store, NOW, "llm"),
-      /DEEPSEEK_API_KEY/,
+      (error: Error) => error.message === "请先在 .env 中填写 DEEPSEEK_API_KEY",
     );
     assert.equal(store.list().length, 0);
+  } finally {
+    if (previous === undefined) delete process.env.DEEPSEEK_API_KEY;
+    else process.env.DEEPSEEK_API_KEY = previous;
+  }
+});
+
+test("每一轮请求可以覆盖默认模式", async () => {
+  const { store } = fixture();
+  const previous = process.env.DEEPSEEK_API_KEY;
+  delete process.env.DEEPSEEK_API_KEY;
+  try {
+    const reply = createReply(store, { mode: "llm", clock: () => NOW });
+    const answerText = await reply([{ role: "user", content: "记一下买牛奶" }], "rules");
+    assert.match(answerText, /已记下「买牛奶」/);
+    assert.equal(store.list()[0]?.title, "买牛奶");
   } finally {
     if (previous === undefined) delete process.env.DEEPSEEK_API_KEY;
     else process.env.DEEPSEEK_API_KEY = previous;

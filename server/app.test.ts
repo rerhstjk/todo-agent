@@ -15,11 +15,13 @@ async function startTestApp(t: TestContext) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   const filename = join(directory, "tasks.json");
   const conversations: ChatMessage[][] = [];
+  const modes: (string | undefined)[] = [];
   const store = createJsonTaskStore(filename);
   const app = createApp({
     tasks: store,
-    async reply(messages) {
+    async reply(messages, mode) {
       conversations.push(messages);
+      modes.push(mode);
       return "收到";
     },
   });
@@ -45,7 +47,7 @@ async function startTestApp(t: TestContext) {
     };
   }
 
-  return { request, raw, conversations, filename, store };
+  return { request, raw, conversations, modes, filename, store };
 }
 
 test("任务 API 可以创建、列出、修改和删除任务", async (t) => {
@@ -101,6 +103,16 @@ test("聊天 API 只将有效的完整对话传给智能体，并返回其回复
   const invalid = await request("POST", "/api/chat", { messages: messages.slice(0, 2) });
   assert.equal(invalid.status, 400);
   assert.deepEqual(conversations, [messages]);
+});
+
+test("对话请求可以把规则模式或智能模式带给智能体", async (t) => {
+  const { request, modes } = await startTestApp(t);
+  const messages = [{ role: "user" as const, content: "记一下买牛奶" }];
+
+  assert.equal((await request("POST", "/api/chat", { messages, mode: "rules" })).status, 200);
+  assert.equal((await request("POST", "/api/chat", { messages, mode: "llm" })).status, 200);
+  assert.equal((await request("POST", "/api/chat", { messages, mode: "other" })).status, 400);
+  assert.deepEqual(modes, ["rules", "llm"]);
 });
 
 test("清单面板可以整组回写子任务的完成状态", async (t) => {

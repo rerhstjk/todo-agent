@@ -1,12 +1,12 @@
 import { resolve } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
-import { chatRequestSchema, type ChatMessage } from "../shared/chat.ts";
+import { chatRequestSchema, type ChatMessage, type ChatMode } from "../shared/chat.ts";
 import { defaultSnapshots, type TaskSnapshots } from "./snapshots.ts";
 import type { TaskStore } from "./task-store.ts";
 import { taskRouter } from "./tasks.ts";
 
 interface AppDependencies {
-  reply(messages: ChatMessage[]): Promise<string>;
+  reply(messages: ChatMessage[], mode?: ChatMode): Promise<string>;
   tasks: TaskStore;
   snapshots?: TaskSnapshots;
 }
@@ -24,7 +24,7 @@ export function createApp({ reply, tasks, snapshots = defaultSnapshots }: AppDep
     const snapshotId = snapshots.capture(tasks);
     if (snapshotId) res.setHeader("X-Task-Snapshot", snapshotId);
 
-    const answer = await reply(input.data.messages);
+    const answer = await reply(input.data.messages, input.data.mode);
     res.json({ reply: answer });
   });
 

@@ -12,7 +12,10 @@ npm run dev          # 打开 http://127.0.0.1:3000
 
 - 不配置密钥也能完整使用：会走规则引擎，所有任务操作、日期/优先级/子任务都可用，`npm test` 也不依赖网络。
 - 想接入模型时，把 `.env.example` 复制为 `.env`，填入 `DEEPSEEK_API_KEY` 后重启。此时优先走 DeepSeek 的 tool calling；模型报错会退回规则引擎。
-- 也可以强制指定模式：`XIAOMING_MODE=rules npm run dev` 只走规则引擎；`XIAOMING_MODE=llm npm run dev`
+- 主界面右上角可以在「智能模式 / 规则模式」之间切换：智能模式向服务端发送 `mode: "llm"`，
+  强制走 DeepSeek（缺密钥时页面提示「请先在 .env 中填写 DEEPSEEK_API_KEY」）；规则模式发送
+  `mode: "rules"`，完全不调用模型。默认是智能模式。
+- 也可以用环境变量指定默认模式：`XIAOMING_MODE=rules npm run dev` 只走规则引擎；`XIAOMING_MODE=llm npm run dev`
   只走模型（缺密钥或模型报错时把原因回给页面，不会回退规则引擎）。默认 `auto` 是有密钥走模型、
   失败兜底规则引擎。
 

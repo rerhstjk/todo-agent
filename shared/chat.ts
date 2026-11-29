@@ -9,7 +9,12 @@ const messageSchema = z.object({
 
 export type ChatMessage = z.infer<typeof messageSchema>;
 
+export const chatModes = ["auto", "rules", "llm"] as const;
+export type ChatMode = (typeof chatModes)[number];
+
 export const chatRequestSchema = z.object({
+  // 前端可以按这一轮的开关指定模式：规则模式走规则引擎，智能模式强制走模型。
+  mode: z.enum(chatModes).optional(),
   messages: z
     .array(messageSchema)
     .min(1)

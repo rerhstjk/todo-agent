@@ -45,6 +45,8 @@ export default function App() {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  // 主界面的对话模式：默认智能模式（强制走 DeepSeek），可切到纯规则模式。
+  const [chatMode, setChatMode] = useState<"smart" | "rules">("smart");
   const [tasks, setTasks] = useState<ApiTask[]>([]);
   const [tasksLoading, setTasksLoading] = useState(true);
   const [tasksError, setTasksError] = useState("");
@@ -221,6 +223,7 @@ export default function App() {
           content: text,
           ...(at ? { at } : {}),
         })),
+        chatMode === "smart" ? "llm" : "rules",
       );
       const withSnapshot = outgoing.map((message, position) =>
         position === outgoing.length - 1 ? { ...message, snapshotId } : message,
@@ -231,7 +234,14 @@ export default function App() {
     } catch (cause) {
       setMessages(base);
       setDraft(text);
-      setError(cause instanceof Error ? `发送失败：${cause.message}` : "发送失败，请重试。");
+      const message = cause instanceof Error ? cause.message : "";
+      setError(
+        message.startsWith("请先在 .env")
+          ? message
+          : message
+            ? `发送失败：${message}`
+            : "发送失败，请重试。",
+      );
     } finally {
       setPending(false);
       requestAnimationFrame(() => input.current?.focus());
@@ -415,6 +425,28 @@ export default function App() {
         <img src="/logo.png" alt="" />
         <strong>TokeNow</strong>
         <span>小明智能体</span>
+        <div className="modes" role="group" aria-label="对话模式">
+          <button
+            type="button"
+            className={chatMode === "smart" ? "mode active" : "mode"}
+            aria-pressed={chatMode === "smart"}
+            disabled={pending}
+            title="智能模式：调用 DeepSeek 理解对话，需要配置 DEEPSEEK_API_KEY"
+            onClick={() => setChatMode("smart")}
+          >
+            智能模式
+          </button>
+          <button
+            type="button"
+            className={chatMode === "rules" ? "mode active" : "mode"}
+            aria-pressed={chatMode === "rules"}
+            disabled={pending}
+            title="规则模式：不调用模型，使用本地规则引擎"
+            onClick={() => setChatMode("rules")}
+          >
+            规则模式
+          </button>
+        </div>
       </header>
       <main style={{ "--panel-width": `${panelWidth}px` } as CSSProperties}>
         <section className="chat">

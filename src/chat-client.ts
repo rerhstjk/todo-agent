@@ -1,4 +1,4 @@
-import type { ChatMessage } from "../shared/chat.ts";
+import type { ChatMessage, ChatMode } from "../shared/chat.ts";
 
 export type ApiTask = {
   id: string;
@@ -31,7 +31,10 @@ export type ReplyResult = {
   snapshotId?: string;
 };
 
-export async function requestReply(messages: ChatMessage[]): Promise<ReplyResult> {
+export async function requestReply(
+  messages: ChatMessage[],
+  mode?: ChatMode,
+): Promise<ReplyResult> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), REPLY_TIMEOUT_MS);
   let response: Response;
@@ -39,7 +42,7 @@ export async function requestReply(messages: ChatMessage[]): Promise<ReplyResult
     response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify({ messages, ...(mode ? { mode } : {}) }),
       signal: controller.signal,
     });
   } catch {
