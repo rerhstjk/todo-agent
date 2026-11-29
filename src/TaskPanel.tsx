@@ -92,6 +92,7 @@ export function TaskPanel({
   onToggleSubtask,
   onDelete,
   onRefresh,
+  updatedAt,
   notice,
   undo,
   onUndo,
@@ -118,6 +119,8 @@ export function TaskPanel({
   onToggleSubtask: (task: ApiTask, subtaskId: string) => void;
   onDelete: (task: ApiTask) => void;
   onRefresh: () => void;
+  /** 最近一次成功拉取清单的本地时间戳。 */
+  updatedAt?: number | null;
   onUndo: () => void;
   onBatchDone: (tasks: ApiTask[]) => void;
   onBatchDelete: (tasks: ApiTask[]) => void;
@@ -821,9 +824,25 @@ export function TaskPanel({
                   ? "提醒已开"
                   : "开启提醒"}
           </button>
-          <button className="ghost" onClick={onRefresh} disabled={loading} aria-label="刷新清单">
-            {loading ? "刷新中…" : "刷新"}
+          <button
+            className="ghost"
+            onClick={onRefresh}
+            disabled={loading}
+            aria-label="刷新任务清单"
+            title="重新读取清单，不会清空输入框和当前筛选"
+          >
+            {loading ? "刷新中…" : "刷新清单"}
           </button>
+          {typeof updatedAt === "number" && (
+            <span className="panel-updated" aria-label="最近一次更新时间">
+              刚刚更新{" "}
+              {new Date(updatedAt).toLocaleTimeString("zh-CN", {
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+              })}
+            </span>
+          )}
         </div>
       </div>
       <div className="panel-views" role="tablist" aria-label="清单视图">

@@ -62,6 +62,7 @@ export default function App() {
   const [trash, setTrash] = useState<ApiTask[]>([]);
   const [trashLoading, setTrashLoading] = useState(true);
   const [tasksLoading, setTasksLoading] = useState(true);
+  const [tasksUpdatedAt, setTasksUpdatedAt] = useState<number | null>(null);
   const [tasksError, setTasksError] = useState("");
   const [panelNotice, setPanelNotice] = useState("");
   const [undo, setUndo] = useState<{ count: number; label: string } | null>(null);
@@ -228,6 +229,7 @@ export default function App() {
     setTasksLoading(true);
     try {
       setTasks(await fetchTasks());
+      setTasksUpdatedAt(Date.now());
       setTasksError("");
     } catch (cause) {
       setTasksError(cause instanceof Error ? cause.message : "读取清单失败。");
@@ -798,6 +800,7 @@ export default function App() {
           onToggleSubtask={toggleSubtask}
           onDelete={removeTask}
           onRefresh={refreshTasks}
+          updatedAt={tasksUpdatedAt}
           notice={panelNotice}
           undo={undo}
           onUndo={() => void undoRemoved()}

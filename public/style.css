@@ -588,9 +588,18 @@ textarea {
 }
 .panel-head-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   flex: none;
+  max-width: 62%;
+}
+
+.panel-updated {
+  color: #8b95a8;
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 .ghost.active {
   border-color: #c8d6ff;
