@@ -126,8 +126,8 @@ export function TaskPanel({
   onToggleReminders: () => void;
   /** 面板内联编辑：保存标题、开始时间、优先级、工作量和备注。 */
   onEdit: (task: ApiTask, fields: TaskEditFields) => void | Promise<void>;
-  /** 手动排序：按新顺序回写 position。 */
-  onReorder: (ids: string[]) => void | Promise<void>;
+  /** 排序：按新顺序回写 position；sort 表示来自排序菜单，manual 表示拖动。 */
+  onReorder: (ids: string[], reason?: "sort" | "manual") => void | Promise<void>;
   /** 在编辑表单里直接给任务加一条子任务。 */
   onAddSubtask: (task: ApiTask, title: string) => void | Promise<void>;
   /** 废纸篓里的任务（列表接口单独返回，不在 tasks 里）。 */
@@ -344,7 +344,7 @@ export function TaskPanel({
     const ids = (previewRows ?? dragBase).map((task) => task.id);
     setDragId(null);
     setPreviewRows(null);
-    if (ids.length > 0) void onReorder(ids);
+    if (ids.length > 0) void onReorder(ids, "manual");
   }
 
   function priorityWeight(task: ApiTask): number {
@@ -379,7 +379,7 @@ export function TaskPanel({
     });
     setSortMenuOpen(false);
     const ids = list.map((task) => task.id);
-    if (ids.length > 0) void onReorder(ids);
+    if (ids.length > 0) void onReorder(ids, "sort");
   }
 
   function renderTrashRow(task: ApiTask) {

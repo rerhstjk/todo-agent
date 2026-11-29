@@ -458,11 +458,11 @@ export default function App() {
     }
   }
 
-  async function reorderTasks(ids: string[]) {
+  async function reorderTasks(ids: string[], reason: "sort" | "manual" = "manual") {
     try {
       await Promise.all(ids.map((id, index) => updateTaskFields(id, { position: index })));
       setTasksError("");
-      notifyAgent("已保存手动排序");
+      notifyAgent(reason === "sort" ? "已保存排序" : "已保存手动排序");
     } catch (cause) {
       setTasksError(cause instanceof Error ? cause.message : "保存排序失败。");
     } finally {
