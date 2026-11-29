@@ -4,12 +4,14 @@ import { TaskCalendar } from "./TaskCalendar.tsx";
 import type { ReminderPermission } from "./use-reminders.ts";
 import {
   compareTasks,
+  deadline,
   dueBucket,
   effortHours,
   effortText,
   endOfWeek,
   isOverdue,
   reminderDetail,
+  startMoment,
   startText,
   toDateString,
   urgency,
@@ -130,11 +132,21 @@ export function TaskPanel({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showFilters, setShowFilters] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
-  const [sorting, setSorting] = useState(false);
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<EditDraft | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [previewRows, setPreviewRows] = useState<ApiTask[] | null>(null);
+
+  useEffect(() => {
+    if (!sortMenuOpen) return;
+    function close(event: PointerEvent) {
+      const target = event.target as Element | null;
+      if (!target?.closest(".sort-wrap")) setSortMenuOpen(false);
+    }
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [sortMenuOpen]);
   const [subtaskDraft, setSubtaskDraft] = useState("");
   const activeFilters =
     (tagFilter !== "all" ? 1 : 0) +
@@ -199,18 +211,12 @@ export function TaskPanel({
         }))
       : [{ key: status === "done" ? "done" : "overdue", tasks: visible }];
   const shownGroups = groups.filter((group) => group.tasks.length > 0);
-  const manualRows = pool
-    .filter((task) => !task.done)
-    .sort(
-      (a, b) =>
-        (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER) ||
-        compareTasks(a, b),
-    );
   // 只要清单里有过手动顺序，就按平铺顺序展示，避免分组把卡片又按日期拆开。
   const hasManualOrder = tasks.some((task) => typeof task.position === "number");
-  const rows = sorting ? (previewRows ?? manualRows) : visible;
-  const listEmpty = sorting ? rows.length === 0 : visible.length === 0;
-  const selectedTasks = (sorting ? rows : visible).filter((task) => selected.has(task.id));
+  // 拖动时先按当前分组的顺序摊平，拖动预览和落库都用这份顺序。
+  const dragBase = status === "open" ? shownGroups.flatMap((group) => group.tasks) : visible;
+  const listEmpty = visible.length === 0 && !previewRows;
+  const selectedTasks = visible.filter((task) => selected.has(task.id));
 
   function toggleSelected(id: string) {
     setSelected((current) => {
@@ -261,7 +267,7 @@ export function TaskPanel({
   /** 拖动经过某一行时实时预览新位置：光标在上半区插到前面，下半区插到后面。 */
   function previewDuringDrag(targetId: string, clientY: number, element: HTMLElement) {
     if (!dragId || dragId === targetId) return;
-    const list = previewRows ?? manualRows;
+    const list = previewRows ?? dragBase;
     const from = list.findIndex((task) => task.id === dragId);
     const targetIndex = list.findIndex((task) => task.id === targetId);
     if (from < 0 || targetIndex < 0) return;
@@ -282,35 +288,46 @@ export function TaskPanel({
 
   function commitDragOrder() {
     if (!dragId) return;
-    const ids = (previewRows ?? manualRows).map((task) => task.id);
+    const ids = (previewRows ?? dragBase).map((task) => task.id);
     setDragId(null);
+    setPreviewRows(null);
     if (ids.length > 0) void onReorder(ids);
   }
 
-  function toggleSorting() {
-    if (sorting) {
-      setSorting(false);
-      setPreviewRows(null);
-      return;
-    }
-    setSorting(true);
-    setPreviewRows(null);
-    setStatus("open");
-    setQuery("");
-    setTagFilter("all");
-    setTimeFilter("all");
-    setPriorityFilter("all");
-    setEffortFilter("all");
-    setSelectMode(false);
-    setShowFilters(false);
-    setEditingId(null);
-    setDraft(null);
+  function priorityWeight(task: ApiTask): number {
+    return task.priority === "high" ? 0 : task.priority === "low" ? 2 : 1;
   }
 
-  // 保存排序后任务会重新拉取，用服务端顺序替换掉本地预览。
-  useEffect(() => {
-    if (sorting) setPreviewRows(null);
-  }, [tasks, sorting]);
+  function sortMoment(task: ApiTask): number {
+    return startMoment(task) ?? deadline(task) ?? Number.POSITIVE_INFINITY;
+  }
+
+  function compareByTime(a: ApiTask, b: ApiTask): number {
+    const left = sortMoment(a);
+    const right = sortMoment(b);
+    if (left !== right) return left < right ? -1 : 1;
+    return priorityWeight(a) - priorityWeight(b);
+  }
+
+  /** 点一下菜单就按对应字段重排，并把顺序写回 position。 */
+  function applySort(kind: "time" | "priority" | "effort") {
+    const list = [...visible];
+    list.sort((a, b) => {
+      if (kind === "priority") {
+        return priorityWeight(a) - priorityWeight(b) || compareByTime(a, b);
+      }
+      if (kind === "effort") {
+        const left = effortHours(a) ?? Number.POSITIVE_INFINITY;
+        const right = effortHours(b) ?? Number.POSITIVE_INFINITY;
+        if (left !== right) return left < right ? -1 : 1;
+        return compareByTime(a, b);
+      }
+      return compareByTime(a, b);
+    });
+    setSortMenuOpen(false);
+    const ids = list.map((task) => task.id);
+    if (ids.length > 0) void onReorder(ids);
+  }
 
   function renderRow(task: ApiTask) {
     const subtasks = task.subtasks ?? [];
@@ -333,34 +350,37 @@ export function TaskPanel({
         <div
           role="row"
           className={`panel-row${task.done ? " done" : ""}${dragId === task.id ? " dragging" : ""} urgency-${urgent.level}`}
-          draggable={sorting && !editing}
-          onDragStart={(event) => {
-            if (!sorting) return;
-            setDragId(task.id);
-            setPreviewRows(manualRows);
-            event.dataTransfer.effectAllowed = "move";
-          }}
           onDragOver={(event) => {
-            if (!sorting || !dragId) return;
+            if (!dragId) return;
             event.preventDefault();
             event.dataTransfer.dropEffect = "move";
             previewDuringDrag(task.id, event.clientY, event.currentTarget);
           }}
           onDrop={(event) => {
-            if (!sorting) return;
             event.preventDefault();
             commitDragOrder();
           }}
-          onDragEnd={() => {
-            if (dragId) setDragId(null);
-          }}
         >
           <div className="cell-title" role="cell">
-            {sorting && (
-              <span className="drag-handle" aria-hidden="true" title="拖动排序">
-                ⠿
-              </span>
-            )}
+            <span
+              className="drag-handle"
+              draggable={!editing}
+              role="button"
+              tabIndex={0}
+              aria-label={`拖动「${task.title}」调整顺序`}
+              title="拖动调整顺序"
+              onDragStart={(event) => {
+                setDragId(task.id);
+                setPreviewRows(dragBase);
+                event.dataTransfer.effectAllowed = "move";
+              }}
+              onDragEnd={() => {
+                setDragId(null);
+                setPreviewRows(null);
+              }}
+            >
+              ⠿
+            </span>
             {selectMode && (
               <input
                 type="checkbox"
@@ -390,7 +410,7 @@ export function TaskPanel({
                 >
                   {task.title}
                 </button>
-                {hasManualOrder && !sorting && status === "open" && (
+                {hasManualOrder && status === "open" && (
                   <span className={`mini-group group-${bucket}`}>{GROUP_META[bucket].label}</span>
                 )}
                 {repeat && <span className="repeat-tag">{repeat}</span>}
@@ -734,7 +754,7 @@ export function TaskPanel({
         </div>
       )}
       <div className="panel-toolbar">
-        {view === "list" && !sorting && (
+        {view === "list" && (
           <div className="panel-tabs" role="tablist" aria-label="任务状态">
             {STATUSES.map((item) => (
               <button
@@ -779,14 +799,30 @@ export function TaskPanel({
               >
                 {selectMode ? "退出多选" : "多选"}
               </button>
-              <button
-                type="button"
-                className={`panel-toggle${sorting ? " active" : ""}`}
-                aria-pressed={sorting}
-                onClick={toggleSorting}
-              >
-                {sorting ? "确认排序" : "排序"}
-              </button>
+              <div className="sort-wrap">
+                <button
+                  type="button"
+                  className={`panel-toggle${sortMenuOpen ? " active" : ""}`}
+                  aria-haspopup="menu"
+                  aria-expanded={sortMenuOpen}
+                  onClick={() => setSortMenuOpen((open) => !open)}
+                >
+                  排序
+                </button>
+                {sortMenuOpen && (
+                  <div className="sort-menu" role="menu" aria-label="排序方式">
+                    <button type="button" role="menuitem" onClick={() => applySort("time")}>
+                      按开始时间
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => applySort("effort")}>
+                      按工作量
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => applySort("priority")}>
+                      按优先级
+                    </button>
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>
@@ -897,12 +933,9 @@ export function TaskPanel({
           </div>
           {listEmpty ? (
             <p className="panel-empty">{loading ? "正在读取清单…" : emptyText}</p>
-          ) : sorting ? (
+          ) : previewRows ? (
             <div className="panel-group panel-sorting" role="rowgroup">
-              <p className="manual-hint">
-                拖动任务卡片调整顺序，松手就生效；排好后点「确认排序」退出。
-              </p>
-              {rows.map(renderRow)}
+              {previewRows.map(renderRow)}
             </div>
           ) : hasManualOrder ? (
             <div className="panel-group" role="rowgroup">
