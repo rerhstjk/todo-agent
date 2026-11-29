@@ -1737,10 +1737,111 @@ textarea {
   white-space: nowrap;
 }
 .bell {
-  font-size: 11.5px;
-  line-height: 1.6;
+  display: inline-flex;
+  align-items: center;
   cursor: help;
-  filter: saturate(0.75);
+}
+
+.bell svg,
+.reminder-label svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: #b8860b;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.task-edit-reminder {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.reminder-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.reminder-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #3a4356;
+  font-size: 13px;
+}
+
+.reminder-switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #d5dbe6;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.reminder-switch.active {
+  background: #103ae1;
+}
+
+.reminder-switch:focus-visible {
+  outline: 2px solid #9db9ea;
+  outline-offset: 2px;
+}
+
+.reminder-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: left 0.15s ease;
+}
+
+.reminder-switch.active .reminder-knob {
+  left: 19px;
+}
+
+.task-edit .reminder-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #5b6578;
+  font-size: 12.5px;
+}
+
+.task-edit .reminder-lead input {
+  width: 66px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid #dde3ee;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #2f3646;
+  font: inherit;
+  font-size: 13px;
+  text-align: center;
+}
+
+.reminder-hint {
+  margin: 0;
+  color: #a26a13;
+  font-size: 12px;
+}
+
+.task-edit-error {
+  margin: 0;
+  color: #c0392b;
+  font-size: 12px;
 }
 
 .repeat-tag {

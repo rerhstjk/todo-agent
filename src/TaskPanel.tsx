@@ -72,7 +72,41 @@ type EditDraft = {
   priority: "low" | "normal" | "high";
   effort: string;
   note: string;
+  remind: boolean;
+  remindBefore: string;
 };
+
+/** 从已有的自定义提醒时刻反推「开始前多少分钟」；默认按 30 分钟。 */
+function reminderMinutesBefore(task: ApiTask): string {
+  const at = task.reminderAt?.[0];
+  if (!task.startDate || !task.startTime || !at) return "30";
+  const start = new Date(`${task.startDate}T${task.startTime}`);
+  const reminder = new Date(at);
+  const minutes = Math.round((start.getTime() - reminder.getTime()) / 60_000);
+  return Number.isFinite(minutes) && minutes >= 0 && minutes <= 1440 ? String(minutes) : "30";
+}
+
+/** 把「开始前 N 分钟」换算成 YYYY-MM-DDTHH:mm。 */
+function buildReminderAt(date: string, time: string, minutes: number): string | null {
+  const moment = new Date(`${date}T${time}`);
+  if (Number.isNaN(moment.getTime())) return null;
+  moment.setMinutes(moment.getMinutes() - minutes);
+  const year = moment.getFullYear();
+  const month = String(moment.getMonth() + 1).padStart(2, "0");
+  const day = String(moment.getDate()).padStart(2, "0");
+  const hour = String(moment.getHours()).padStart(2, "0");
+  const minute = String(moment.getMinutes()).padStart(2, "0");
+  return `${year}-${month}-${day}T${hour}:${minute}`;
+}
+
+function BellIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 3a5 5 0 0 0-5 5v3.2l-1.7 3h13.4l-1.7-3V8a5 5 0 0 0-5-5Z" />
+      <path d="M10 18a2 2 0 0 0 4 0" />
+    </svg>
+  );
+}
 
 /** 小时/分钟两个格子分别校验，提交时再拼成 HH:mm。 */
 function buildStartTime(hourText: string, minuteText: string): string | null {
@@ -156,6 +190,7 @@ export function TaskPanel({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<EditDraft | null>(null);
+  const [editError, setEditError] = useState("");
   const [dragId, setDragId] = useState<string | null>(null);
   const [previewRows, setPreviewRows] = useState<ApiTask[] | null>(null);
   const [emptyArmed, setEmptyArmed] = useState(false);
@@ -312,6 +347,8 @@ export function TaskPanel({
       priority: "normal",
       effort: "",
       note: "",
+      remind: false,
+      remindBefore: "30",
     });
   }
 
@@ -343,7 +380,10 @@ export function TaskPanel({
       priority: task.priority ?? "normal",
       effort: typeof task.effort === "number" ? `${task.effort}` : "",
       note: task.note ?? "",
+      remind: task.remind === true || (task.reminderAt?.length ?? 0) > 0,
+      remindBefore: reminderMinutesBefore(task),
     });
+    setEditError("");
   }
 
   async function submitEdit(task: ApiTask) {
@@ -351,16 +391,33 @@ export function TaskPanel({
     const title = draft.title.trim();
     if (!title) return;
     const effort = draft.effort.trim();
+    const startTime = buildStartTime(draft.hour, draft.minute);
+    let reminderAt: string | null = null;
+    if (draft.remind) {
+      if (!draft.startDate || !startTime) {
+        setEditError("要设提醒，需要先填开始日期和具体时刻。");
+        return;
+      }
+      const minutes = Math.min(1440, Math.max(0, Number(draft.remindBefore) || 30));
+      reminderAt = buildReminderAt(draft.startDate, startTime, minutes);
+      if (!reminderAt) {
+        setEditError("提醒时间算不出来，检查一下开始日期和时刻。");
+        return;
+      }
+    }
     await onEdit(task, {
       title,
       startDate: draft.startDate || null,
-      startTime: buildStartTime(draft.hour, draft.minute),
+      startTime,
       priority: draft.priority,
       effort: effort === "" ? null : Number(effort),
       note: draft.note.trim() === "" ? null : draft.note,
+      remind: draft.remind,
+      reminderAt: draft.remind && reminderAt ? [reminderAt] : null,
     });
     setEditingId(null);
     setDraft(null);
+    setEditError("");
   }
 
   /** 拖动经过某一行时实时预览新位置：光标在上半区插到前面，下半区插到后面。 */
@@ -570,7 +627,7 @@ export function TaskPanel({
                     title={`已设置提醒：${reminderDetail(task)}`}
                     aria-label={`已设置提醒：${reminderDetail(task)}`}
                   >
-                    🔔
+                    <BellIcon />
                   </span>
                 )}
                 {(task.tags ?? []).map((tag) => (
@@ -764,6 +821,51 @@ export function TaskPanel({
                 placeholder="未估算"
               />
             </label>
+            <div className="task-edit-wide task-edit-reminder">
+              <div className="reminder-row">
+                <span className="reminder-label">
+                  <BellIcon />
+                  提醒
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={draft.remind}
+                  aria-label="开启提醒"
+                  className={`reminder-switch${draft.remind ? " active" : ""}`}
+                  onClick={() => {
+                    setEditError("");
+                    setDraft({ ...draft, remind: !draft.remind });
+                  }}
+                >
+                  <span className="reminder-knob" />
+                </button>
+                {draft.remind && (
+                  <label className="reminder-lead">
+                    开始前
+                    <input
+                      type="number"
+                      min={0}
+                      max={1440}
+                      step={5}
+                      value={draft.remindBefore}
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          remindBefore: event.target.value.replace(/\D/g, "").slice(0, 4),
+                        })
+                      }
+                      aria-label="提前多少分钟提醒"
+                    />
+                    分钟
+                  </label>
+                )}
+              </div>
+              {!draft.startDate || !buildStartTime(draft.hour, draft.minute) ? (
+                <p className="reminder-hint">先填写开始日期和具体时刻，才能设置提醒。</p>
+              ) : null}
+              {editError && <p className="task-edit-error">{editError}</p>}
+            </div>
             <div className="task-edit-wide task-edit-subtasks">
               <span className="task-edit-label">子任务</span>
               {task.subtasks && task.subtasks.length > 0 ? (
@@ -1093,9 +1195,7 @@ export function TaskPanel({
             >
               {selectedTasks.length === visible.length && visible.length > 0 ? "✓" : ""}
             </span>
-            {selectedTasks.length === visible.length
-              ? "取消全选"
-              : `全选当前 ${visible.length} 项`}
+            {selectedTasks.length === visible.length ? "取消全选" : `全选当前 ${visible.length} 项`}
           </button>
           {selectedTasks.length > 0 && (
             <>
@@ -1263,7 +1363,11 @@ export function TaskPanel({
       {view === "calendar" ? (
         <TaskCalendar tasks={pool} onToggle={onToggle} />
       ) : (
-        <div className={`panel-table${creating ? " creating" : ""}`} role="table" aria-label="任务表格">
+        <div
+          className={`panel-table${creating ? " creating" : ""}`}
+          role="table"
+          aria-label="任务表格"
+        >
           <div className="panel-row panel-row-head" role="row">
             <span role="columnheader">任务名称</span>
             <span role="columnheader">开始时间</span>

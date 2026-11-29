@@ -162,6 +162,8 @@ export type TaskEditFields = {
   note?: string | null;
   position?: number | null;
   subtasks?: ApiTask["subtasks"];
+  remind?: boolean;
+  reminderAt?: string[] | null;
 };
 
 export function createTask(title: string): Promise<ApiTask> {
