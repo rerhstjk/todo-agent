@@ -1589,11 +1589,12 @@ textarea {
   background: white;
 }
 .row-select {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   flex: none;
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   accent-color: #103ae1;
+  cursor: pointer;
 }
 .tag-pill {
   font-size: 10.5px;
@@ -1644,10 +1645,39 @@ textarea {
   border-color: #8fa6e8;
 }
 .panel-batch .batch-select {
-  border-color: transparent;
-  background: transparent;
-  color: #526ed8;
-  padding-left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px 4px 8px;
+  border: 1px solid #c9d6f5;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #2f4a8f;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.panel-batch .batch-select:hover {
+  border-color: #8fa6e8;
+  background: #eef2ff;
+}
+
+.batch-check {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid #8fa6e8;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #ffffff;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.batch-check.checked {
+  border-color: #103ae1;
+  background: #103ae1;
 }
 .panel-batch .danger {
   color: #b03a2c;

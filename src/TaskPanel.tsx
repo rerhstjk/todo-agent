@@ -1031,7 +1031,17 @@ export function TaskPanel({
       {view === "list" && selectMode && status !== "trash" && (
         <div className="panel-batch">
           <button type="button" className="batch-select" onClick={selectVisible}>
-            {selectedTasks.length === visible.length ? "取消全选" : "全选当前"}
+            <span
+              className={`batch-check${
+                selectedTasks.length === visible.length && visible.length > 0 ? " checked" : ""
+              }`}
+              aria-hidden="true"
+            >
+              {selectedTasks.length === visible.length && visible.length > 0 ? "✓" : ""}
+            </span>
+            {selectedTasks.length === visible.length
+              ? "取消全选"
+              : `全选当前 ${visible.length} 项`}
           </button>
           {selectedTasks.length > 0 && (
             <>
