@@ -250,6 +250,19 @@ paths:
               schema: { $ref: "#/components/schemas/ConversationDetail" }
         "404":
           description: 对话不存在
+    delete:
+      operationId: deleteConversation
+      summary: 删除一段对话及其全部消息
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: 已删除
+        "404":
+          description: 对话不存在
 components:
   schemas:
     ConversationSummary:

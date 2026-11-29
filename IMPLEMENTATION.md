@@ -22,7 +22,7 @@ npm run dev          # 打开 http://127.0.0.1:3000
 ## 验证
 
 ```sh
-npm test             # 126 个测试：命令层、README 验收对话、扩展功能、API、模型工具循环、时区、SQLite
+npm test             # 128 个测试：命令层、README 验收对话、扩展功能、API、模型工具循环、时区、SQLite
 npm run demo         # 不开服务、不花模型费用，直接在终端跑一遍验收对话和扩展场景
 npm run typecheck
 npm run build
@@ -108,7 +108,7 @@ src/TaskPanel.tsx ──/api/tasks──▶ server/tasks.ts ──▶ server/tas
   `server/task-store.ts` 里的 JSON 实现仍保留，设置 `XIAOMING_STORE=json` 即可整体回退。
 - 第一次创建 `tasks.db` 时，如果存在旧的 `data/tasks.json` 会自动导入，原 JSON 文件保留；
   之后即使清空清单再重启，也不会把旧数据导回来。
-- 删除撤销栈（最近 20 条）与对话回滚快照（最多 100 份）仍只在进程内存里，重启清空。
+- 删除撤销栈（最近 20 条）与对话回滚快照（最多 100 份）仍只在进程内存里，重启清空；历史对话删除后不可恢复。
 
 ## 对话存储
 
@@ -123,6 +123,8 @@ src/TaskPanel.tsx ──/api/tasks──▶ server/tasks.ts ──▶ server/tas
   新对话由服务端创建，会话 id 通过响应头 `X-Conversation-Id` 返回，响应体仍是 `{ reply }`。
 - `GET /api/conversations?q=关键词`：按标题或消息内容做 LIKE 搜索，按最近更新倒序，最多 50 条。
 - `GET /api/conversations/{id}`：返回会话元信息和完整消息列表。
+- `DELETE /api/conversations/{id}`：删除一段对话及其全部消息（永久删除，不进废纸篓），
+  成功返回 204；不存在返回 404。删除前在历史抽屉里需要再点一次「确认删除」。
 
 给模型的上下文在 `server/agent.ts` 里按 **token** 收口：默认模型窗口按 128K token 估，
 只把窗口的 50%（`MAX_CONTEXT_TOKENS`，默认 64000 token）留给输入，剩余留给系统提示、工具结果和输出；

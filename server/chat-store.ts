@@ -140,6 +140,20 @@ export class ChatStore {
     };
   }
 
+  /** 删除一段对话及其全部消息；不存在时返回 false。 */
+  remove(id: string): boolean {
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare("DELETE FROM messages WHERE conversation_id = ?").run(id);
+      const result = this.db.prepare("DELETE FROM conversations WHERE id = ?").run(id);
+      this.db.exec("COMMIT");
+      return Number(result.changes) > 0;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
   close(): void {
     this.db.close();
   }

@@ -102,6 +102,10 @@ export async function fetchConversations(query = ""): Promise<ConversationSummar
   return body.conversations;
 }
 
+export async function deleteConversation(id: string): Promise<void> {
+  await request<unknown>(`/api/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 export async function fetchConversation(id: string): Promise<ConversationDetail> {
   return request<ConversationDetail>(`/api/conversations/${encodeURIComponent(id)}`);
 }

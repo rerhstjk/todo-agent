@@ -90,3 +90,21 @@ test("重新打开数据库后仍能读到会话", () => {
   assert.equal(second.exists("missing"), false);
   second.close();
 });
+
+test("可以删除一段对话及其全部消息", () => {
+  const chats = store();
+  const first = chats.createConversation({ role: "user", content: "要删掉的对话" });
+  chats.append(first, { role: "user", content: "要删掉的对话" });
+  chats.append(first, { role: "assistant", content: "已记下。" });
+  const second = chats.createConversation({ role: "user", content: "保留的对话" });
+  chats.append(second, { role: "user", content: "保留的对话" });
+
+  assert.equal(chats.remove(first), true);
+  assert.equal(chats.get(first), undefined);
+  assert.deepEqual(
+    chats.list().map((item) => item.id),
+    [second],
+  );
+  assert.equal(chats.remove(first), false);
+  chats.close();
+});

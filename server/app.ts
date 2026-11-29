@@ -64,6 +64,13 @@ export function createApp({ reply, tasks, snapshots = defaultSnapshots, chats }:
     res.json(conversation);
   });
 
+  app.delete("/api/conversations/:id", (req, res) => {
+    if (!chats || !chats.remove(req.params.id)) {
+      return res.status(404).json({ error: "找不到这段对话。" });
+    }
+    res.status(204).end();
+  });
+
   app.post("/api/snapshots/:id/restore", (req, res) => {
     if (!snapshots.restore(tasks, req.params.id)) {
       return res.status(404).json({ error: "找不到这个对话快照，可能已经过期。" });

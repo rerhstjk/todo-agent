@@ -182,6 +182,21 @@ test("对话会存进 SQLite，刷新后能按会话和关键词找回", async (
   );
 });
 
+test("历史对话可以删除，删掉当前会话后列表里不再出现", async (t) => {
+  const { request, raw } = await startTestApp(t);
+  const started = await raw("POST", "/api/chat", {
+    messages: [{ role: "user", content: "要删掉的历史对话" }],
+  });
+  const conversationId = started.headers.get("X-Conversation-Id");
+  assert.ok(conversationId);
+
+  const removed = await request("DELETE", `/api/conversations/${conversationId}`);
+  assert.equal(removed.status, 204);
+  assert.equal((await request("GET", `/api/conversations/${conversationId}`)).status, 404);
+  assert.deepEqual((await request("GET", "/api/conversations")).body, { conversations: [] });
+  assert.equal((await request("DELETE", `/api/conversations/${conversationId}`)).status, 404);
+});
+
 test("编辑消息时只保留历史前缀，再写入改写后的消息", async (t) => {
   const { request, raw } = await startTestApp(t);
   const first = await raw("POST", "/api/chat", {

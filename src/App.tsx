@@ -16,6 +16,7 @@ import {
   restoreSnapshot,
   fetchConversations,
   fetchConversation,
+  deleteConversation,
   fetchTasks,
   setTaskDone,
   updateSubtasks,
@@ -59,6 +60,7 @@ export default function App() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyQuery, setHistoryQuery] = useState("");
+  const [historyDeleteId, setHistoryDeleteId] = useState<string | null>(null);
   const [tasks, setTasks] = useState<ApiTask[]>([]);
   const [trash, setTrash] = useState<ApiTask[]>([]);
   const [trashLoading, setTrashLoading] = useState(true);
@@ -77,6 +79,7 @@ export default function App() {
     return reminderPermission() === "granted";
   });
   const undoTimer = useRef<number | undefined>(undefined);
+  const historyDeleteTimer = useRef<number | undefined>(undefined);
   const updatedTimer = useRef<number | undefined>(undefined);
   const [panelWidth, setPanelWidth] = useState(() => {
     const saved = Number(window.localStorage.getItem("xiaoming.panelWidth.v2"));
@@ -206,6 +209,30 @@ export default function App() {
       requestAnimationFrame(() => input.current?.focus());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "读取历史对话失败。");
+    }
+  }
+
+  async function removeConversation(id: string) {
+    // 第一下先进入确认态，4 秒内再点一次才真的删除，避免误触。
+    if (historyDeleteId !== id) {
+      setHistoryDeleteId(id);
+      window.clearTimeout(historyDeleteTimer.current);
+      historyDeleteTimer.current = window.setTimeout(() => setHistoryDeleteId(null), 4000);
+      return;
+    }
+    window.clearTimeout(historyDeleteTimer.current);
+    setHistoryDeleteId(null);
+    try {
+      await deleteConversation(id);
+      if (id === conversationId) {
+        setConversationId(null);
+        setMessages([]);
+        setDraft("");
+        setContextNotice(null);
+      }
+      await refreshConversations();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "删除历史对话失败。");
     }
   }
 
@@ -657,7 +684,12 @@ export default function App() {
                   </li>
                 )}
                 {conversations.map((item) => (
-                  <li key={item.id}>
+                  <li
+                    key={item.id}
+                    className={
+                      historyDeleteId === item.id ? "history-entry armed" : "history-entry"
+                    }
+                  >
                     <button
                       type="button"
                       className={
@@ -676,6 +708,20 @@ export default function App() {
                         {" · "}
                         {item.messageCount} 条
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        historyDeleteId === item.id ? "history-delete armed" : "history-delete"
+                      }
+                      aria-label={
+                        historyDeleteId === item.id ? "确认删除这段对话" : `删除「${item.title}」`
+                      }
+                      title={historyDeleteId === item.id ? "再点一次确认删除" : "删除这段对话"}
+                      disabled={pending}
+                      onClick={() => void removeConversation(item.id)}
+                    >
+                      {historyDeleteId === item.id ? "确认删除" : "×"}
                     </button>
                   </li>
                 ))}
