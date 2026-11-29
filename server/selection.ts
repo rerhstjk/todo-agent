@@ -65,7 +65,7 @@ export function sortByDue(tasks: Task[]): Task[] {
   });
 }
 
-function scheduleMoment(task: Task): number | undefined {
+export function scheduleMoment(task: Task): number | undefined {
   const date = scheduleDate(task);
   if (!date) return undefined;
   return deadlineMoment(date, scheduleTime(task) ?? "09:00")?.getTime();

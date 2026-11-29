@@ -40,6 +40,29 @@ describe("create", () => {
     assert.equal(result.duplicate, undefined);
   });
 
+  test("手动排序后新建任务会按开始时间插到对应位置", () => {
+    const later = execute(
+      store,
+      { kind: "create", input: { title: "后天开会", startDate: "2026-11-28", startTime: "10:00" } },
+      NOW,
+    );
+    execute(store, { kind: "update", hint: "后天开会", patch: { position: 0 } }, NOW);
+
+    const earlier = execute(
+      store,
+      { kind: "create", input: { title: "明天交报告", startDate: "2026-11-27", startTime: "09:00" } },
+      NOW,
+    );
+
+    assert.ok(typeof earlier.task?.position === "number");
+    assert.ok((earlier.task?.position as number) < 0);
+    assert.deepEqual(
+      sortByDue(store.list()).map((task) => task.title),
+      ["明天交报告", "后天开会"],
+    );
+    assert.equal(later.task?.title, "后天开会");
+  });
+
   test("同名未完成任务重复创建时仍创建，但把旧任务标为 duplicate", () => {
     const first = create("买牛奶");
     const second = create("买牛奶");

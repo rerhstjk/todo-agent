@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { normalizeForMatch, resolveTask } from "./matching.ts";
 import { nextDueDate, type Repeat } from "./recurrence.ts";
-import { selectTasks, sortByDue, type TaskScope } from "./selection.ts";
+import { scheduleMoment, selectTasks, sortByDue, type TaskScope } from "./selection.ts";
 import {
   taskDueDate,
   taskDueTime,
@@ -131,7 +131,7 @@ function create(store: TaskStore, command: Extract<Command, { kind: "create" }>)
     .list()
     .find((task) => !task.done && normalizeForMatch(task.title) === normalizeForMatch(input.title));
 
-  const task = store.create(input);
+  const task = placeNewTask(store, store.create(input));
   return {
     command,
     status: "ok",
@@ -140,6 +140,37 @@ function create(store: TaskStore, command: Extract<Command, { kind: "create" }>)
     task,
     duplicate,
   };
+}
+
+/**
+ * 手动排过序的清单里，新任务按开始时间插到对应位置，而不是永远落到最后。
+ * 用小数 position 插进两个相邻任务之间，不需要重排其他任务的 position。
+ */
+function placeNewTask(store: TaskStore, task: Task): Task {
+  const target = scheduleMoment(task);
+  if (target === undefined) return task;
+  const positioned = store
+    .list()
+    .filter((item) => item.id !== task.id && typeof item.position === "number")
+    .sort((a, b) => (a.position as number) - (b.position as number));
+  if (positioned.length === 0) return task;
+
+  const index = positioned.findIndex((item) => {
+    const moment = scheduleMoment(item);
+    return moment !== undefined && moment > target;
+  });
+  let position: number;
+  if (index === 0) {
+    position = (positioned[0].position as number) - 1;
+  } else if (index === -1) {
+    position = (positioned[positioned.length - 1].position as number) + 1;
+  } else {
+    const previous = positioned[index - 1].position as number;
+    const next = positioned[index].position as number;
+    position = (previous + next) / 2;
+    if (position === previous || position === next) position = next + 1;
+  }
+  return store.update(task.id, { position }) ?? task;
 }
 
 function list(
@@ -208,7 +239,7 @@ export function createNextOccurrence(
 ): Task | undefined {
   const repeat = taskRepeat(task);
   if (!repeat) return undefined;
-  return store.create({
+  return placeNewTask(store, store.create({
     title: task.title,
     note: typeof task.note === "string" ? task.note : undefined,
     startDate: nextDueDate(taskStartDate(task), repeat, now),
@@ -222,7 +253,7 @@ export function createNextOccurrence(
     remind: task.remind === true,
     reminderAt: shiftReminderAt(task, repeat),
     subtasks: taskSubtasks(task).map((item) => item.title),
-  });
+  }));
 }
 
 /** 自定义提醒时刻跟着下一次的日期一起顺延；默认提醒不用存时刻。 */
