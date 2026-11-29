@@ -239,21 +239,24 @@ export function createNextOccurrence(
 ): Task | undefined {
   const repeat = taskRepeat(task);
   if (!repeat) return undefined;
-  return placeNewTask(store, store.create({
-    title: task.title,
-    note: typeof task.note === "string" ? task.note : undefined,
-    startDate: nextDueDate(taskStartDate(task), repeat, now),
-    startTime: taskStartTime(task),
-    dueDate: nextDueDate(taskDueDate(task), repeat, now),
-    dueTime: taskDueTime(task),
-    priority: taskPriority(task),
-    effort: taskEffortHours(task),
-    tags: taskTags(task),
-    repeat,
-    remind: task.remind === true,
-    reminderAt: shiftReminderAt(task, repeat),
-    subtasks: taskSubtasks(task).map((item) => item.title),
-  }));
+  return placeNewTask(
+    store,
+    store.create({
+      title: task.title,
+      note: typeof task.note === "string" ? task.note : undefined,
+      startDate: nextDueDate(taskStartDate(task), repeat, now),
+      startTime: taskStartTime(task),
+      dueDate: nextDueDate(taskDueDate(task), repeat, now),
+      dueTime: taskDueTime(task),
+      priority: taskPriority(task),
+      effort: taskEffortHours(task),
+      tags: taskTags(task),
+      repeat,
+      remind: task.remind === true,
+      reminderAt: shiftReminderAt(task, repeat),
+      subtasks: taskSubtasks(task).map((item) => item.title),
+    }),
+  );
 }
 
 /** 自定义提醒时刻跟着下一次的日期一起顺延；默认提醒不用存时刻。 */

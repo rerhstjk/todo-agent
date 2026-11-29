@@ -1081,7 +1081,9 @@ function reminderTimeFollowUp(
     const today = startOfDay(now);
     if (clock.day === "tomorrow") startDate = toDateString(addDays(today, 1));
     else if (clock.day === "today") startDate = toDateString(today);
-    else startDate = clock.value > toClockString(now) ? toDateString(today) : toDateString(addDays(today, 1));
+    else
+      startDate =
+        clock.value > toClockString(now) ? toDateString(today) : toDateString(addDays(today, 1));
   }
   const result = execute(
     store,

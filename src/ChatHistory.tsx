@@ -4,7 +4,6 @@ import { parseChatTasks, type ChatTaskRow } from "./task-message.ts";
 import { quickRepliesFor } from "./suggestions.ts";
 import { toDateString } from "./task-dates.ts";
 
-
 interface ChatHistoryProps {
   messages: ChatMessage[];
   pending: boolean;
@@ -192,16 +191,21 @@ export function ChatHistory({ messages, pending, onEditMessage, onQuickReply }: 
                                 onClick={() => {
                                   if (!pickDate) return;
                                   const hourNumber = pickHour === "" ? undefined : Number(pickHour);
-                                  const minuteNumber = pickMinute === "" ? undefined : Number(pickMinute);
+                                  const minuteNumber =
+                                    pickMinute === "" ? undefined : Number(pickMinute);
                                   const validHour =
                                     hourNumber === undefined
-                                      ? minuteNumber === undefined ? undefined : 0
+                                      ? minuteNumber === undefined
+                                        ? undefined
+                                        : 0
                                       : hourNumber >= 0 && hourNumber <= 23
                                         ? hourNumber
                                         : undefined;
                                   const validMinute =
                                     minuteNumber === undefined
-                                      ? hourNumber === undefined ? undefined : 0
+                                      ? hourNumber === undefined
+                                        ? undefined
+                                        : 0
                                       : minuteNumber >= 0 && minuteNumber <= 59
                                         ? minuteNumber
                                         : undefined;

@@ -336,7 +336,8 @@ export function runTool(
         );
         const outcome = toolReply(result, now);
         if (wantsRemind && !hasClock) {
-          outcome.message += "（提醒需要具体时刻：只写今天、明天或上午/下午时不能设提醒，请先确认几点开始。）";
+          outcome.message +=
+            "（提醒需要具体时刻：只写今天、明天或上午/下午时不能设提醒，请先确认几点开始。）";
         }
         return outcome;
       }
@@ -431,14 +432,13 @@ export function runTool(
           const reminderAt = normalizeReminderAt(args.reminderAt);
           patch.reminderAt = reminderAt.length > 0 ? reminderAt : null;
         }
-        if (patch.remind === true && !(patch.reminderAt?.length) && patch.startTime === undefined) {
+        if (patch.remind === true && !patch.reminderAt?.length && patch.startTime === undefined) {
           const existing = store.list().find((task) => task.title === args.title && !task.done);
           if (!existing?.startTime && !existing?.dueTime) {
             return {
               ok: false,
               changed: false,
-              message:
-                "设提醒需要具体时刻。先写开始时间（例如「明天下午 3 点」），再打开提醒。",
+              message: "设提醒需要具体时刻。先写开始时间（例如「明天下午 3 点」），再打开提醒。",
             };
           }
         }

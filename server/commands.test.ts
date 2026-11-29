@@ -50,7 +50,10 @@ describe("create", () => {
 
     const earlier = execute(
       store,
-      { kind: "create", input: { title: "明天交报告", startDate: "2026-11-27", startTime: "09:00" } },
+      {
+        kind: "create",
+        input: { title: "明天交报告", startDate: "2026-11-27", startTime: "09:00" },
+      },
       NOW,
     );
 
