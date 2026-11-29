@@ -816,13 +816,20 @@ textarea {
 .task-edit input,
 .task-edit select,
 .task-edit textarea {
+  min-height: 40px;
+  padding: 0 10px;
   border: 1px solid #e3e6ed;
-  border-radius: 6px;
-  padding: 7px 8px;
-  font-size: 13px;
+  border-radius: 7px;
+  font-size: 13.5px;
   color: #2c3446;
   background: white;
   font-family: inherit;
+}
+
+.task-edit textarea {
+  min-height: 66px;
+  padding: 8px 10px;
+  line-height: 1.5;
 }
 .task-edit-wide {
   grid-column: 1 / -1;
@@ -834,13 +841,14 @@ textarea {
 }
 
 .time-parts input {
-  width: 74px;
-  height: 44px;
-  padding: 0 6px;
-  border: 1px solid #d8dde8;
-  border-radius: 8px;
+  width: 60px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 2px;
+  border: 1px solid #e3e6ed;
+  border-radius: 7px;
   background: #ffffff;
-  font-size: 16px;
+  font-size: 15px;
   text-align: center;
   outline: none;
 }
@@ -858,7 +866,7 @@ textarea {
 
 .time-parts .time-colon {
   color: #6b778c;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -869,11 +877,12 @@ textarea {
   gap: 8px;
 }
 .task-edit-actions button {
+  min-height: 34px;
+  padding: 0 14px;
   border: 1px solid #d7dce6;
+  border-radius: 7px;
   background: white;
-  border-radius: 6px;
-  padding: 4px 12px;
-  font-size: 12px;
+  font-size: 12.5px;
   cursor: pointer;
 }
 .task-edit-actions button[type="submit"] {
