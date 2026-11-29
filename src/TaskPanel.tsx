@@ -102,6 +102,7 @@ export function TaskPanel({
   reminderOn,
   onToggleReminders,
   onEdit,
+  onCreate,
   onReorder,
   onAddSubtask,
   trash,
@@ -129,6 +130,8 @@ export function TaskPanel({
   onToggleReminders: () => void;
   /** 面板内联编辑：保存标题、开始时间、优先级、工作量和备注。 */
   onEdit: (task: ApiTask, fields: TaskEditFields) => void | Promise<void>;
+  /** 面板新建任务：保存标题、开始时间、优先级、工作量和备注。 */
+  onCreate: (fields: TaskEditFields) => void | Promise<void>;
   /** 排序：按新顺序回写 position；sort 表示来自排序菜单，manual 表示拖动。 */
   onReorder: (ids: string[], reason?: "sort" | "manual") => void | Promise<void>;
   /** 在编辑表单里直接给任务加一条子任务。 */
@@ -151,6 +154,7 @@ export function TaskPanel({
   const [selectMode, setSelectMode] = useState(false);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<EditDraft | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [previewRows, setPreviewRows] = useState<ApiTask[] | null>(null);
@@ -187,6 +191,7 @@ export function TaskPanel({
   // 切换状态时收起编辑、多选和筛选，避免把上一页的状态带过去。
   useEffect(() => {
     setEditingId(null);
+    setCreating(false);
     setDraft(null);
     setSelectMode(false);
     setSelected(new Set());
@@ -287,6 +292,44 @@ export function TaskPanel({
     setSelected(
       new Set(selectedTasks.length === visible.length ? [] : visible.map((task) => task.id)),
     );
+  }
+
+  function beginCreate() {
+    setCreating(true);
+    setView("list");
+    setStatus("open");
+    setEditingId(null);
+    setSelected(new Set());
+    setSelectMode(false);
+    setShowFilters(false);
+    setSortMenuOpen(false);
+    setSubtaskDraft("");
+    setDraft({
+      title: "",
+      startDate: "",
+      hour: "",
+      minute: "",
+      priority: "normal",
+      effort: "",
+      note: "",
+    });
+  }
+
+  async function submitCreate() {
+    if (!draft) return;
+    const title = draft.title.trim();
+    if (!title) return;
+    const effort = draft.effort.trim();
+    await onCreate({
+      title,
+      startDate: draft.startDate || null,
+      startTime: buildStartTime(draft.hour, draft.minute),
+      priority: draft.priority,
+      effort: effort === "" ? null : Number(effort),
+      note: draft.note.trim() === "" ? null : draft.note,
+    });
+    setCreating(false);
+    setDraft(null);
   }
 
   function beginEdit(task: ApiTask) {
@@ -803,6 +846,17 @@ export function TaskPanel({
         </div>
         <div className="panel-head-actions">
           <button
+            className="new-task"
+            type="button"
+            aria-label="新建任务"
+            title="新建任务"
+            onClick={beginCreate}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+          <button
             className={`ghost${reminderOn ? " active" : ""}`}
             type="button"
             aria-pressed={reminderOn}
@@ -1072,10 +1126,144 @@ export function TaskPanel({
           )}
         </div>
       )}
+      {creating && draft && view === "list" && (
+        <form
+          className="task-edit task-edit-new"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitCreate();
+          }}
+        >
+          <div className="task-edit-head">
+            <span>新建任务</span>
+            <button
+              type="button"
+              className="task-edit-close"
+              aria-label="取消新建"
+              onClick={() => {
+                setCreating(false);
+                setDraft(null);
+              }}
+            >
+              ×
+            </button>
+          </div>
+          <label className="task-edit-wide">
+            标题
+            <input
+              value={draft.title}
+              onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+              maxLength={200}
+              autoFocus
+              placeholder="要做什么？"
+            />
+          </label>
+          <label>
+            开始日期
+            <input
+              type="date"
+              title="点击选择日期"
+              value={draft.startDate}
+              onClick={(event) => {
+                try {
+                  event.currentTarget.showPicker?.();
+                } catch {
+                  // 浏览器不支持或被拦截时仍可手动输入。
+                }
+              }}
+              onChange={(event) => setDraft({ ...draft, startDate: event.target.value })}
+            />
+          </label>
+          <label>
+            开始时刻
+            <span className="time-parts">
+              <input
+                type="number"
+                min={0}
+                max={23}
+                step={1}
+                inputMode="numeric"
+                aria-label="新建任务开始时刻的小时"
+                placeholder="时"
+                value={draft.hour}
+                onChange={(event) =>
+                  setDraft({ ...draft, hour: event.target.value.replace(/\D/g, "").slice(0, 2) })
+                }
+              />
+              <span className="time-colon" aria-hidden="true">
+                :
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={59}
+                step={5}
+                inputMode="numeric"
+                aria-label="新建任务开始时刻的分钟"
+                placeholder="分"
+                value={draft.minute}
+                onChange={(event) =>
+                  setDraft({ ...draft, minute: event.target.value.replace(/\D/g, "").slice(0, 2) })
+                }
+              />
+            </span>
+          </label>
+          <label>
+            优先级
+            <select
+              value={draft.priority}
+              onChange={(event) =>
+                setDraft({ ...draft, priority: event.target.value as EditDraft["priority"] })
+              }
+            >
+              <option value="high">高</option>
+              <option value="normal">中</option>
+              <option value="low">低</option>
+            </select>
+          </label>
+          <label>
+            工作量（小时）
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              value={draft.effort}
+              onChange={(event) => setDraft({ ...draft, effort: event.target.value })}
+              placeholder="未估算"
+            />
+          </label>
+          <p className="task-edit-hint">保存后可以在编辑里继续添加子任务。</p>
+          <label className="task-edit-wide">
+            备注
+            <textarea
+              rows={2}
+              value={draft.note}
+              maxLength={2000}
+              onChange={(event) => setDraft({ ...draft, note: event.target.value })}
+              placeholder="补充说明，会显示在任务标题下方"
+            />
+          </label>
+          <div className="task-edit-actions">
+            <button type="submit" disabled={!draft.title.trim()}>
+              保存
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCreating(false);
+                setDraft(null);
+              }}
+            >
+              取消
+            </button>
+          </div>
+        </form>
+      )}
       {view === "calendar" ? (
         <TaskCalendar tasks={pool} onToggle={onToggle} />
       ) : (
-        <div className="panel-table" role="table" aria-label="任务表格">
+        <div className={`panel-table${creating ? " creating" : ""}`} role="table" aria-label="任务表格">
           <div className="panel-row panel-row-head" role="row">
             <span role="columnheader">任务名称</span>
             <span role="columnheader">开始时间</span>

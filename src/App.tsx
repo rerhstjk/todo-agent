@@ -20,6 +20,7 @@ import {
   setTaskDone,
   updateSubtasks,
   updateTaskFields,
+  createTask,
   deleteTask,
   undoDelete,
   fetchTrash,
@@ -455,6 +456,25 @@ export default function App() {
     }
   }
 
+  async function createTaskFields(fields: TaskEditFields) {
+    const title = (fields.title ?? "").trim();
+    if (!title) {
+      setTasksError("任务标题不能为空。");
+      return;
+    }
+    try {
+      const created = await createTask(title);
+      const { title: _title, ...rest } = fields;
+      await updateTaskFields(created.id, { ...rest, title });
+      setTasksError("");
+      notifyAgent(`已新建「${title}」`);
+    } catch (cause) {
+      setTasksError(cause instanceof Error ? cause.message : "新建任务失败。");
+    } finally {
+      void refreshTasks();
+    }
+  }
+
   async function editTaskFields(task: ApiTask, fields: TaskEditFields) {
     try {
       await updateTaskFields(task.id, fields);
@@ -853,6 +873,7 @@ export default function App() {
           reminder={reminder}
           reminderOn={reminderOn}
           onToggleReminders={() => void toggleReminders()}
+          onCreate={createTaskFields}
           onEdit={editTaskFields}
           onReorder={reorderTasks}
           onAddSubtask={addSubtask}

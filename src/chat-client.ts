@@ -160,6 +160,14 @@ export type TaskEditFields = {
   subtasks?: ApiTask["subtasks"];
 };
 
+export function createTask(title: string): Promise<ApiTask> {
+  return request<ApiTask>("/api/tasks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title }),
+  });
+}
+
 export function updateTaskFields(id: string, fields: TaskEditFields): Promise<ApiTask> {
   return request<ApiTask>(`/api/tasks/${encodeURIComponent(id)}`, {
     method: "PATCH",
