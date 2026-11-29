@@ -108,6 +108,19 @@ test("聊天 API 只将有效的完整对话传给智能体，并返回其回复
   assert.deepEqual(conversations, [messages]);
 });
 
+test("上下文超出预算时，响应头会告诉前端丢掉了多少条早期消息", async (t) => {
+  const { raw } = await startTestApp(t);
+  const messages = Array.from({ length: 40 }, (_, index) => ({
+    role: index % 2 === 0 ? ("user" as const) : ("assistant" as const),
+    content: `第${index}条${"长".repeat(2_000)}`,
+  }));
+  messages.push({ role: "user", content: "继续" });
+  const response = await raw("POST", "/api/chat", { messages });
+  assert.equal(response.status, 200);
+  const dropped = Number(response.headers.get("x-context-dropped"));
+  assert.ok(dropped > 0);
+});
+
 test("对话请求可以把规则模式或智能模式带给智能体", async (t) => {
   const { request, modes } = await startTestApp(t);
   const messages = [{ role: "user" as const, content: "记一下买牛奶" }];

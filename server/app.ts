@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { chatRequestSchema, type ChatMessage, type ChatMode } from "../shared/chat.ts";
+import { contextWindow } from "./agent.ts";
 import type { ChatStore } from "./chat-store.ts";
 import { defaultSnapshots, type TaskSnapshots } from "./snapshots.ts";
 import type { TaskStore } from "./task-store.ts";
@@ -27,6 +28,9 @@ export function createApp({ reply, tasks, snapshots = defaultSnapshots, chats }:
     if (snapshotId) res.setHeader("X-Task-Snapshot", snapshotId);
 
     const { messages, mode, conversationId, editFrom } = input.data;
+    // 上下文超出预算时告诉前端，让用户知道模型已经看不到最早的消息了。
+    const droppedMessages = messages.length - contextWindow(messages).length;
+    if (droppedMessages > 0) res.setHeader("X-Context-Dropped", String(droppedMessages));
     if (chats && conversationId && !chats.exists(conversationId)) {
       return res.status(404).json({ error: "找不到这段对话，可能已经被删除。" });
     }

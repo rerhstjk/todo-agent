@@ -31,6 +31,8 @@ export type ReplyResult = {
   snapshotId?: string;
   /** 这一轮所属的会话 id；新会话时由服务端创建。 */
   conversationId?: string;
+  /** 超出模型上下文、被丢弃的早期消息条数。 */
+  droppedMessages?: number;
 };
 
 export type ConversationSummary = {
@@ -78,7 +80,14 @@ export async function requestReply(
     if (response.ok && "reply" in body && typeof body.reply === "string") {
       const snapshotId = response.headers.get("X-Task-Snapshot") ?? undefined;
       const conversationId = response.headers.get("X-Conversation-Id") ?? undefined;
-      return { reply: body.reply, snapshotId, conversationId };
+      const droppedHeader = response.headers.get("X-Context-Dropped");
+      const droppedMessages = droppedHeader ? Number(droppedHeader) : undefined;
+      return {
+        reply: body.reply,
+        snapshotId,
+        conversationId,
+        ...(droppedMessages && droppedMessages > 0 ? { droppedMessages } : {}),
+      };
     }
     if ("error" in body && typeof body.error === "string") throw new Error(body.error);
   }

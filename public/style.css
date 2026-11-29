@@ -2023,3 +2023,40 @@ textarea {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+.context-notice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border: 1px solid #f0d9b8;
+  border-radius: 10px;
+  background: #fff8ec;
+  color: #8a5a1f;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.context-notice-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.context-notice-actions .ghost {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.context-notice-close {
+  border: 0;
+  background: transparent;
+  color: #a5814f;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}

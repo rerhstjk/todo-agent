@@ -22,7 +22,7 @@ npm run dev          # 打开 http://127.0.0.1:3000
 ## 验证
 
 ```sh
-npm test             # 125 个测试：命令层、README 验收对话、扩展功能、API、模型工具循环、时区、SQLite
+npm test             # 126 个测试：命令层、README 验收对话、扩展功能、API、模型工具循环、时区、SQLite
 npm run demo         # 不开服务、不花模型费用，直接在终端跑一遍验收对话和扩展场景
 npm run typecheck
 npm run build
@@ -128,6 +128,8 @@ src/TaskPanel.tsx ──/api/tasks──▶ server/tasks.ts ──▶ server/tas
 只把窗口的 50%（`MAX_CONTEXT_TOKENS`，默认 64000 token）留给输入，剩余留给系统提示、工具结果和输出；
 单条消息最多 8000 token、单次工具结果最多 6000 token，超出预算时从最旧的消息开始整条丢弃，
 保证最后一轮用户消息一定在。窗口大小可用 `XIAOMING_CONTEXT_TOKENS` 覆盖。
+一旦发生丢弃，`POST /api/chat` 会返回 `X-Context-Dropped` 响应头（被丢弃的条数），
+前端在输入框上方提示「对话已经很长，建议新开一个对话」，点一下即可清空上下文重新开始。
 
 ## 数据模型
 

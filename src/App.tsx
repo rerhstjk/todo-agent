@@ -63,6 +63,8 @@ export default function App() {
   const [trashLoading, setTrashLoading] = useState(true);
   const [tasksLoading, setTasksLoading] = useState(true);
   const [tasksUpdatedAt, setTasksUpdatedAt] = useState<number | null>(null);
+  const [contextNotice, setContextNotice] = useState<number | null>(null);
+  const dismissedContext = useRef<string | null>(null);
   const [tasksError, setTasksError] = useState("");
   const [panelNotice, setPanelNotice] = useState("");
   const [undo, setUndo] = useState<{ count: number; label: string } | null>(null);
@@ -211,6 +213,8 @@ export default function App() {
     setMessages([]);
     setDraft("");
     setError("");
+    setContextNotice(null);
+    dismissedContext.current = null;
     setHistoryOpen(false);
     requestAnimationFrame(() => input.current?.focus());
   }
@@ -315,6 +319,7 @@ export default function App() {
         reply: answer,
         snapshotId,
         conversationId: savedId,
+        droppedMessages,
       } = await requestReply(
         outgoing.map(({ role, content: text, at }) => ({
           role,
@@ -326,6 +331,15 @@ export default function App() {
         editFrom,
       );
       if (savedId) setConversationId(savedId);
+      const activeConversation = savedId ?? conversationId;
+      if (
+        chatMode === "smart" &&
+        droppedMessages &&
+        droppedMessages > 0 &&
+        activeConversation !== dismissedContext.current
+      ) {
+        setContextNotice(droppedMessages);
+      }
       void refreshConversations();
       const withSnapshot = outgoing.map((message, position) =>
         position === outgoing.length - 1 ? { ...message, snapshotId } : message,
@@ -655,6 +669,30 @@ export default function App() {
             onQuickReply={(text) => void send(text)}
           />
           <div className="compose">
+            {contextNotice !== null && (
+              <div className="context-notice" role="status">
+                <span>
+                  这段对话已经很长，为了不超过模型上下文，我丢掉了最早的 {contextNotice}{" "}
+                  条消息。建议点「新对话」重新开始，清单里的任务不会丢。
+                </span>
+                <div className="context-notice-actions">
+                  <button type="button" className="ghost" onClick={startNewConversation}>
+                    新对话
+                  </button>
+                  <button
+                    type="button"
+                    className="context-notice-close"
+                    aria-label="关闭上下文提醒"
+                    onClick={() => {
+                      dismissedContext.current = conversationId;
+                      setContextNotice(null);
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="suggestions" aria-label="预设提示词">
               {suggestions.map((item) => (
                 <button
