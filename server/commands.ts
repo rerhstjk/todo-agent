@@ -113,7 +113,7 @@ export function execute(store: TaskStore, command: Command, now = new Date()): C
     case "rename":
       return rename(store, command);
     case "update":
-      return update(store, command);
+      return update(store, command, now);
     case "subtask":
       return subtask(store, command);
     case "clearDone":
@@ -279,7 +279,11 @@ function rename(store: TaskStore, command: Extract<Command, { kind: "rename" }>)
   };
 }
 
-function update(store: TaskStore, command: Extract<Command, { kind: "update" }>): CommandResult {
+function update(
+  store: TaskStore,
+  command: Extract<Command, { kind: "update" }>,
+  now: Date,
+): CommandResult {
   const tasks = store.list();
   if (Object.keys(command.patch).length === 0) {
     return {
@@ -297,8 +301,9 @@ function update(store: TaskStore, command: Extract<Command, { kind: "update" }>)
   // 清掉日期时，时刻也没有意义了，一起删掉，避免留下孤立的 17:00。
   const patch =
     command.patch.dueDate === null ? { ...command.patch, dueTime: null } : command.patch;
+  const completedNow = patch.done === true && task.done !== true;
   const updated = store.update(task.id, patch);
-  return {
+  const result: CommandResult = {
     command,
     status: updated ? "ok" : "missing",
     changed: Boolean(updated),
@@ -306,6 +311,12 @@ function update(store: TaskStore, command: Extract<Command, { kind: "update" }>)
     task: updated ?? task,
     hint: command.hint,
   };
+  // 通过 update 完成的重复任务（模型工具、面板 PATCH 之外的路径）也要排下一次。
+  if (completedNow && updated) {
+    result.nextTask = createNextOccurrence(store, updated, now);
+    if (result.nextTask) result.tasks = store.list();
+  }
+  return result;
 }
 
 function subtask(store: TaskStore, command: Extract<Command, { kind: "subtask" }>): CommandResult {

@@ -816,6 +816,37 @@ test("「提醒我明天开会」只写了日期时先问具体时刻，不直�
   assert.equal(store.list()[0]?.remind, undefined);
 });
 
+test("「今天的日报写完了」也能完成重复任务并生成下一次", async () => {
+  const { store, send } = fixture();
+  await send("提醒我每天下午6点写日报");
+  await send("不用");
+
+  const done = await send("今天的日报写完了");
+  assert.match(done, /下一次已排到明天/);
+  const open = store.list().find((task) => !task.done);
+  assert.equal(open?.title, "写日报");
+  assert.equal(open?.repeat, "daily");
+  assert.equal(open?.startDate, "2026-11-27");
+});
+test("模型用 update_task 完成重复任务时，也会自动生成下一次", async () => {
+  const { store } = fixture();
+  runTool(
+    store,
+    "create_task",
+    { title: "写日报", startDate: "2026-11-27", startTime: "18:00", repeat: "daily" },
+    NOW,
+  );
+  runTool(store, "update_task", { title: "写日报", done: true }, NOW);
+
+  const tasks = store.list();
+  assert.equal(tasks.length, 2);
+  const next = tasks.find((task) => !task.done);
+  assert.equal(next?.title, "写日报");
+  assert.equal(next?.startDate, "2026-11-28");
+  assert.equal(next?.startTime, "18:00");
+  assert.equal(next?.repeat, "daily");
+});
+
 test("删除后可以用「撤销」恢复", async () => {
   const { store, send } = fixture();
   await send("提醒我明天开会");

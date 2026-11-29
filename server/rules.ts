@@ -83,7 +83,7 @@ const CREATE_WORDS =
 const LIST_WORDS =
   /(有哪些|有什么|哪些|多少|几条|几个|看看|看一下|查看|列一下|列出|清单|列表|还剩|剩下|剩余|进度|情况|任务|待办)/;
 const QUERY_WORDS = /(哪些|什么|多少|几个|几条|清单|列表|看看|查看|列出|还剩|剩下|进度|情况)/;
-const COMPLETE_WORDS = /(完成|做完|干完|搞定|弄好|办完|办完|买好|好了|打勾|勾上|已办)/;
+const COMPLETE_WORDS = /(完成|做完|干完|写完|弄完|搞定|弄好|办完|买好|好了|打勾|勾上|已办)/;
 const REOPEN_WORDS = /(重新打开|重新开始|取消完成|恢复|还没做完|没完成|未完成|又要做|重新做)/;
 const DELETE_WORDS = /(删掉|删除|删了|删去|去掉|移除|不要了|不做了)/;
 const CLEAR_DONE_WORDS =
@@ -683,6 +683,7 @@ function extractHint(text: string, verbs: string[]): string {
     value = value.split(verb).join(" ");
   }
   value = value.replace(/(这个|那个|这条|那条|这些|那些|任务|待办|事项|这条任务|那条任务)/g, " ");
+  value = value.replace(/^(?:今天|今日|明天|明日|昨天|后天|大后天)(?:的)?\s*/, " ");
   value = value.replace(/^(请|麻烦你|麻烦|帮我|帮忙|给我|把|将|我|已经|都|再|顺便|给|帮|为)+/, " ");
   value = value.replace(/[的地得了吧啊呀哦呢啦]/g, " ");
   return cleanTitle(value.replace(/\s+/g, " "));
