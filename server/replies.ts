@@ -106,8 +106,10 @@ function ok(result: CommandResult): { ok: boolean; changed: boolean } {
 /** 有时间安排、又没打开提醒时，问一句要不要设提醒。 */
 function reminderAsk(task: Task): string | undefined {
   if (task.remind === true) return undefined;
-  // 只有日期、没有具体时刻的任务不设提醒（「今天/明天/下午」都不算具体时间）。
-  if (!task.startTime && !task.dueTime) return undefined;
+  if (!task.startDate && !task.dueDate) return undefined;
+  if (!task.startTime && !task.dueTime) {
+    return `要不要给「${task.title}」设个提醒？回「要」或「不用」；要的话我再问你具体几点。`;
+  }
   return `要不要给「${task.title}」设个提醒？默认开始前 30 分钟，回「要」或「不用」。`;
 }
 

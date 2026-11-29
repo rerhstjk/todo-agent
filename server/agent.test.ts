@@ -773,11 +773,11 @@ test("每周一和每月 15 号都能解析成具体日期", async () => {
   assert.equal(monthly?.startDate, "2026-12-15");
 });
 
-test("只有日期没有具体时刻的任务不会设提醒，说了提醒也会先追问具体时刻", async () => {
+test("给只有日期的任务设提醒时，先追问具体时刻", async () => {
   const { store, send } = fixture();
 
   const created = await send("记一下明天开会");
-  assert.doesNotMatch(created, /要不要给/);
+  assert.match(created, /要不要给「开会」设个提醒/);
   assert.equal(store.list()[0]?.remind, undefined);
 
   const asked = await send("给开会设提醒");
@@ -788,6 +788,22 @@ test("只有日期没有具体时刻的任务不会设提醒，说了提醒也�
   assert.match(scheduled, /安排在明天 15:00/);
   const task = store.list()[0];
   assert.equal(task?.startDate, "2026-11-27");
+  assert.equal(task?.startTime, "15:00");
+  assert.equal(task?.remind, true);
+});
+
+test("只有日期的任务回「要」设提醒后，会继续追问具体时刻", async () => {
+  const { store, send } = fixture();
+
+  const created = await send("记一下明天开会");
+  assert.match(created, /要不要给「开会」设个提醒/);
+
+  const yes = await send("要");
+  assert.match(yes, /具体时刻|几点开始/);
+  assert.notEqual(store.list()[0]?.remind, true);
+
+  await send("明天下午3点");
+  const task = store.list()[0];
   assert.equal(task?.startTime, "15:00");
   assert.equal(task?.remind, true);
 });

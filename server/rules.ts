@@ -855,7 +855,12 @@ export function ruleReply(store: TaskStore, messages: ChatMessage[], now = new D
         !task.dueTime &&
         (task.reminderAt?.length ?? 0) === 0
       ) {
-        return `${reply}
+        // 用户明确说了「提醒我」，就直接要具体时刻，不再重复问要不要设提醒。
+        const withoutAsk = reply
+          .split("\n")
+          .filter((line) => !line.startsWith("要不要给「"))
+          .join("\n");
+        return `${withoutAsk}
 要设提醒的话，还需要一个具体时刻（比如「明天下午 3 点」）；只写今天、明天或上午不行。`;
       }
       return reply;
@@ -1061,7 +1066,7 @@ function reminderTimeFollowUp(
   }
   const title = /「(.+?)」/.exec(previous)?.[1];
   if (!title) return undefined;
-  const task = store.list().find((item) => item.title === title && !item.done);
+  const task = [...store.list()].reverse().find((item) => item.title === title && !item.done);
   if (!task) return undefined;
 
   const text = messages.at(-1)?.content.trim() ?? "";
@@ -1096,13 +1101,14 @@ function reminderFollowUp(store: TaskStore, messages: ChatMessage[]): string | u
   if (!previous.includes("设个提醒")) return undefined;
   const title = /已记下「(.+?)」/.exec(previous)?.[1];
   if (!title) return undefined;
-  const task = store.list().find((item) => item.title === title && !item.done);
+  // 同名任务可能不止一条：选最近创建的那条，避免把提醒挂到旧任务上。
+  const task = [...store.list()].reverse().find((item) => item.title === title && !item.done);
   if (!task) return undefined;
 
   const text = messages.at(-1)?.content.trim() ?? "";
   if (/^(?:要|需要|好|好的|行|可以|设|设置|开|开启|打开)[吧了啊呀!！。]?$/.test(text)) {
     if (!task.startTime && !task.dueTime) {
-      return `「${task.title}」还没有具体时刻。要设提醒的话，先告诉我几点开始（比如「明天下午 3 点」）。`;
+      return `「${task.title}」还没有具体时刻。要设提醒的话，先告诉我几点开始（比如「明天下午 3 点」），我帮你设上。`;
     }
     const updated = store.update(task.id, { remind: true }) ?? task;
     return `好，已给「${task.title}」打开提醒：${formatReminderPlan(updated)}。`;

@@ -1909,6 +1909,26 @@ textarea {
   font: inherit;
   font-size: 12.5px;
 }
+.message-quick-picker .picker-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.message-quick-picker .picker-time select {
+  border: 1px solid #d7dce6;
+  border-radius: 6px;
+  padding: 4px 4px;
+  background: #ffffff;
+  color: #333a49;
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.message-quick-picker .picker-colon {
+  color: #7a8498;
+}
+
 .message-quick-picker .picker-confirm {
   border: 0;
   border-radius: 6px;

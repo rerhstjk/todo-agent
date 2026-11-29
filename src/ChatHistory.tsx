@@ -4,6 +4,9 @@ import { parseChatTasks, type ChatTaskRow } from "./task-message.ts";
 import { quickRepliesFor } from "./suggestions.ts";
 import { toDateString } from "./task-dates.ts";
 
+const HOURS = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, "0"));
+const MINUTES = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, "0"));
+
 interface ChatHistoryProps {
   messages: ChatMessage[];
   pending: boolean;
@@ -22,8 +25,8 @@ export function ChatHistory({ messages, pending, onEditMessage, onQuickReply }: 
   const [draft, setDraft] = useState("");
   const [pickingTime, setPickingTime] = useState(false);
   const [pickDate, setPickDate] = useState(() => toDateString(new Date()));
-  const [pickTime, setPickTime] = useState("");
-  const datePickRef = useRef<HTMLInputElement>(null);
+  const [pickHour, setPickHour] = useState("");
+  const [pickMinute, setPickMinute] = useState("");
 
   useEffect(() => {
     if (viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight;
@@ -36,20 +39,17 @@ export function ChatHistory({ messages, pending, onEditMessage, onQuickReply }: 
 
   useEffect(() => {
     setPickingTime(false);
-    setPickTime("");
+    setPickHour("");
+    setPickMinute("");
   }, [messages.length]);
 
-  // 点「选时间」后直接弹系统日历，不用再点一次日期框。
+  // 打开选时间面板后滚到底部，保证日期/时刻/确定按钮都在可视区。
   useEffect(() => {
     if (!pickingTime) return;
-    const timer = setTimeout(() => {
-      try {
-        datePickRef.current?.showPicker?.();
-      } catch {
-        // 一些浏览器不允许脚本主动打开选择器，退回手动点击日期框。
-      }
-    }, 30);
-    return () => clearTimeout(timer);
+    const frame = requestAnimationFrame(() => {
+      if (viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight;
+    });
+    return () => cancelAnimationFrame(frame);
   }, [pickingTime]);
 
   function startEditing(index: number, content: string) {
@@ -130,7 +130,8 @@ export function ChatHistory({ messages, pending, onEditMessage, onQuickReply }: 
                               title="打开日历选日期，也可以加一个时刻"
                               onClick={() => {
                                 setPickDate(toDateString(new Date()));
-                                setPickTime("");
+                                setPickHour("");
+                                setPickMinute("");
                                 setPickingTime(true);
                               }}
                             >
@@ -151,26 +152,51 @@ export function ChatHistory({ messages, pending, onEditMessage, onQuickReply }: 
                         {pickingTime && (
                           <div className="message-quick-picker">
                             <input
-                              ref={datePickRef}
                               type="date"
                               value={pickDate}
                               aria-label="选择日期"
                               onChange={(event) => setPickDate(event.target.value)}
                             />
-                            <input
-                              type="time"
-                              value={pickTime}
-                              aria-label="选择时刻（可留空）"
-                              onChange={(event) => setPickTime(event.target.value)}
-                            />
+                            <span className="picker-time">
+                              <select
+                                aria-label="选择小时"
+                                value={pickHour}
+                                onChange={(event) => setPickHour(event.target.value)}
+                              >
+                                <option value="">时</option>
+                                {HOURS.map((hour) => (
+                                  <option key={hour} value={hour}>
+                                    {hour}
+                                  </option>
+                                ))}
+                              </select>
+                              <span className="picker-colon">:</span>
+                              <select
+                                aria-label="选择分钟"
+                                value={pickMinute}
+                                onChange={(event) => setPickMinute(event.target.value)}
+                              >
+                                <option value="">分</option>
+                                {MINUTES.map((minute) => (
+                                  <option key={minute} value={minute}>
+                                    {minute}
+                                  </option>
+                                ))}
+                              </select>
+                            </span>
                             <button
                               type="button"
                               className="picker-confirm"
                               disabled={!pickDate}
                               onClick={() => {
                                 if (!pickDate) return;
-                                const text = pickTime ? `${pickDate} ${pickTime}` : pickDate;
+                                const hour = pickHour || (pickMinute ? "00" : "");
+                                const minute = pickMinute || (pickHour ? "00" : "");
+                                const time = hour && minute ? `${hour}:${minute}` : "";
+                                const text = time ? `${pickDate} ${time}` : pickDate;
                                 setPickingTime(false);
+                                setPickHour("");
+                                setPickMinute("");
                                 onQuickReply(text);
                               }}
                             >
