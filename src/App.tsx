@@ -14,6 +14,8 @@ type UiMessage = ChatMessage & { snapshotId?: string };
 import {
   requestReply,
   restoreSnapshot,
+  fetchConversations,
+  fetchConversation,
   fetchTasks,
   setTaskDone,
   updateSubtasks,
@@ -22,6 +24,7 @@ import {
   undoDelete,
   type ApiTask,
   type TaskEditFields,
+  type ConversationSummary,
 } from "./chat-client.ts";
 import { ChatHistory } from "./ChatHistory.tsx";
 import { TaskPanel } from "./TaskPanel.tsx";
@@ -47,6 +50,11 @@ export default function App() {
   const [error, setError] = useState("");
   // 主界面的对话模式：默认智能模式（强制走 DeepSeek），可切到纯规则模式。
   const [chatMode, setChatMode] = useState<"smart" | "rules">("smart");
+  // 当前会话 id；null 表示还没发第一条消息，发出去后由服务端创建。
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyQuery, setHistoryQuery] = useState("");
   const [tasks, setTasks] = useState<ApiTask[]>([]);
   const [tasksLoading, setTasksLoading] = useState(true);
   const [tasksError, setTasksError] = useState("");
@@ -168,6 +176,38 @@ export default function App() {
     }
   }
 
+  async function refreshConversations(query = historyQuery) {
+    try {
+      setConversations(await fetchConversations(query));
+    } catch {
+      // 历史对话读不到时不影响当前聊天。
+    }
+  }
+
+  async function openConversation(id: string) {
+    try {
+      const detail = await fetchConversation(id);
+      setConversationId(detail.id);
+      setMessages(
+        detail.messages.map(({ role, content, at }) => ({ role, content, ...(at ? { at } : {}) })),
+      );
+      setHistoryOpen(false);
+      setError("");
+      requestAnimationFrame(() => input.current?.focus());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "读取历史对话失败。");
+    }
+  }
+
+  function startNewConversation() {
+    setConversationId(null);
+    setMessages([]);
+    setDraft("");
+    setError("");
+    setHistoryOpen(false);
+    requestAnimationFrame(() => input.current?.focus());
+  }
+
   const refreshTasks = useCallback(async () => {
     setTasksLoading(true);
     try {
@@ -183,6 +223,35 @@ export default function App() {
   useEffect(() => {
     void refreshTasks();
   }, [refreshTasks]);
+
+  // 打开页面时恢复最近一段对话；历史里没有就保持空白新对话。
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const list = await fetchConversations();
+        if (cancelled) return;
+        setConversations(list);
+        const latest = list[0];
+        if (!latest) return;
+        const detail = await fetchConversation(latest.id);
+        if (cancelled) return;
+        setConversationId(detail.id);
+        setMessages(
+          detail.messages.map(({ role, content, at }) => ({
+            role,
+            content,
+            ...(at ? { at } : {}),
+          })),
+        );
+      } catch {
+        // 读取失败时保持空白新对话。
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     window.localStorage.setItem("xiaoming.panelWidth.v2", String(panelWidth));
@@ -204,7 +273,7 @@ export default function App() {
     window.addEventListener("pointerup", stop, { once: true });
   }
 
-  async function runTurn(base: UiMessage[], text: string) {
+  async function runTurn(base: UiMessage[], text: string, editFrom?: number) {
     const content = text.trim();
     if (!content) return;
     if (listening) stopSpeech();
@@ -217,14 +286,22 @@ export default function App() {
     setPending(true);
     setError("");
     try {
-      const { reply: answer, snapshotId } = await requestReply(
+      const {
+        reply: answer,
+        snapshotId,
+        conversationId: savedId,
+      } = await requestReply(
         outgoing.map(({ role, content: text, at }) => ({
           role,
           content: text,
           ...(at ? { at } : {}),
         })),
         chatMode === "smart" ? "llm" : "rules",
+        conversationId,
+        editFrom,
       );
+      if (savedId) setConversationId(savedId);
+      void refreshConversations();
       const withSnapshot = outgoing.map((message, position) =>
         position === outgoing.length - 1 ? { ...message, snapshotId } : message,
       );
@@ -285,7 +362,7 @@ export default function App() {
         return;
       }
     }
-    await runTurn(messages.slice(0, index), text);
+    await runTurn(messages.slice(0, index), text, index);
   }
 
   async function toggleTask(task: ApiTask) {
@@ -425,6 +502,17 @@ export default function App() {
         <img src="/logo.png" alt="" />
         <strong>TokeNow</strong>
         <span>小明智能体</span>
+        <button
+          type="button"
+          className="history-toggle"
+          aria-expanded={historyOpen}
+          onClick={() => {
+            setHistoryOpen((open) => !open);
+            void refreshConversations();
+          }}
+        >
+          历史对话
+        </button>
         <div className="modes" role="group" aria-label="对话模式">
           <button
             type="button"
@@ -449,7 +537,67 @@ export default function App() {
         </div>
       </header>
       <main style={{ "--panel-width": `${panelWidth}px` } as CSSProperties}>
-        <section className="chat">
+        <section className={historyOpen ? "chat history-open" : "chat"}>
+          {historyOpen && (
+            <aside className="history-drawer" aria-label="历史对话">
+              <div className="history-head">
+                <strong>历史对话</strong>
+                <button type="button" className="history-new" onClick={startNewConversation}>
+                  新对话
+                </button>
+                <button
+                  type="button"
+                  className="history-close"
+                  aria-label="关闭历史对话"
+                  onClick={() => setHistoryOpen(false)}
+                >
+                  ×
+                </button>
+              </div>
+              <input
+                className="history-search"
+                type="search"
+                placeholder="搜索对话或消息…"
+                aria-label="搜索历史对话"
+                value={historyQuery}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setHistoryQuery(value);
+                  void refreshConversations(value);
+                }}
+              />
+              <ul className="history-list">
+                {conversations.length === 0 && (
+                  <li className="history-empty">
+                    {historyQuery.trim() ? "没有找到匹配的对话。" : "还没有历史对话。"}
+                  </li>
+                )}
+                {conversations.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={
+                        item.id === conversationId ? "history-item active" : "history-item"
+                      }
+                      onClick={() => void openConversation(item.id)}
+                    >
+                      <span className="history-title">{item.title}</span>
+                      <span className="history-meta">
+                        {new Date(item.updatedAt).toLocaleString("zh-CN", {
+                          month: "numeric",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                        {" · "}
+                        {item.messageCount} 条
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          )}
           <ChatHistory
             messages={messages}
             pending={pending}

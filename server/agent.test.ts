@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import type { ChatMessage } from "../shared/chat.ts";
 import { defaultActivity } from "./activity.ts";
-import { answer, createReply, systemPrompt } from "./agent.ts";
+import { answer, contextWindow, createReply, systemPrompt } from "./agent.ts";
 import { createJsonTaskStore } from "./task-store.ts";
 import { toPublicTask } from "./task-view.ts";
 import { runTool } from "./tools.ts";
@@ -796,6 +796,47 @@ test("模型超时抛错时，auto 模式退回规则引擎", async () => {
   );
   assert.match(reply, /已记下「买牛奶」/);
   assert.equal(store.list()[0]?.title, "买牛奶");
+});
+
+test("长对话只把最近 20 条消息发给模型", async () => {
+  const { store } = fixture();
+  const requests: { messages: { role: string; content: string }[] }[] = [];
+  const client = {
+    chat: {
+      completions: {
+        async create(args: { messages: { role: string; content: string }[] }) {
+          requests.push({ messages: args.messages.map((message) => ({ ...message })) });
+          return { choices: [{ message: { role: "assistant", content: "好的" } }] };
+        },
+      },
+    },
+  } as unknown as InjectedClient;
+
+  const history = Array.from({ length: 40 }, (_, index) => ({
+    role: index % 2 === 0 ? "user" : "assistant",
+    content: `消息${index}`,
+  })) as ChatMessage[];
+  const replyText = await answer(history, store, NOW, "llm", client);
+  assert.equal(replyText, "好的");
+  assert.equal(requests[0]?.messages.length, 21);
+  assert.equal(requests[0]?.messages[0]?.role, "system");
+  assert.match(requests[0]?.messages.at(-1)?.content ?? "", /消息39/);
+  assert.doesNotMatch(requests[0]?.messages[1]?.content ?? "", /消息0/);
+});
+
+test("超长消息会被截断，并优先保留最近的上下文", () => {
+  const single = contextWindow([{ role: "user", content: "长".repeat(5_000) }]);
+  assert.equal(single[0]?.content.length, 4_001);
+  assert.ok(single[0]?.content.endsWith("…"));
+
+  const history = Array.from({ length: 6 }, (_, index) => ({
+    role: index % 2 === 0 ? ("user" as const) : ("assistant" as const),
+    content: `第${index}条${"长".repeat(2_990)}`,
+  }));
+  const windowed = contextWindow(history);
+  assert.equal(windowed.length, 4);
+  assert.ok(windowed[0]?.content.startsWith("第2条"));
+  assert.ok(windowed.at(-1)?.content.startsWith("第5条"));
 });
 
 test("强制模型模式下没有密钥会直接报错，而不是走规则引擎", async () => {

@@ -164,8 +164,74 @@ paths:
         "204":
           description: 删除成功，响应体为空
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/conversations:
+    get:
+      operationId: listConversations
+      summary: 按最近更新列出历史对话，可按标题或消息内容搜索
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 100 }
+      responses:
+        "200":
+          description: 最近 50 段对话
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [conversations]
+                properties:
+                  conversations:
+                    type: array
+                    items: { $ref: "#/components/schemas/ConversationSummary" }
+  /api/conversations/{id}:
+    get:
+      operationId: getConversation
+      summary: 读取一段对话的完整消息
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 会话元信息和按顺序排列的消息
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversationDetail" }
+        "404":
+          description: 对话不存在
 components:
   schemas:
+    ConversationSummary:
+      type: object
+      additionalProperties: false
+      required: [id, title, updatedAt, messageCount]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        updatedAt: { type: integer, description: 毫秒时间戳 }
+        messageCount: { type: integer, minimum: 0 }
+    ConversationMessage:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      properties:
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string }
+        at: { type: string, description: 发送时刻（ISO 字符串，可选） }
+    ConversationDetail:
+      allOf:
+        - $ref: "#/components/schemas/ConversationSummary"
+        - type: object
+          additionalProperties: false
+          required: [messages]
+          properties:
+            messages:
+              type: array
+              items: { $ref: "#/components/schemas/ConversationMessage" }
     Title:
       type: string
       description: 首尾空白会自动去除，去除后长度应为 1 至 200

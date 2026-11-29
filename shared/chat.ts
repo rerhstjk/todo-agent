@@ -15,6 +15,9 @@ export type ChatMode = (typeof chatModes)[number];
 export const chatRequestSchema = z.object({
   // 前端可以按这一轮的开关指定模式：规则模式走规则引擎，智能模式强制走模型。
   mode: z.enum(chatModes).optional(),
+  // 续聊同一段对话时带上会话 id；编辑历史消息时用 editFrom 截断。
+  conversationId: z.string().min(1).max(80).optional(),
+  editFrom: z.number().int().min(0).optional(),
   messages: z
     .array(messageSchema)
     .min(1)

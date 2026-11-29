@@ -22,7 +22,7 @@ npm run dev          # 打开 http://127.0.0.1:3000
 ## 验证
 
 ```sh
-npm test             # 110 个测试：命令层、README 验收对话、扩展功能、API、模型工具循环、时区、SQLite
+npm test             # 120 个测试：命令层、README 验收对话、扩展功能、API、模型工具循环、时区、SQLite
 npm run demo         # 不开服务、不花模型费用，直接在终端跑一遍验收对话和扩展场景
 npm run typecheck
 npm run build
@@ -109,6 +109,23 @@ src/TaskPanel.tsx ──/api/tasks──▶ server/tasks.ts ──▶ server/tas
 - 第一次创建 `tasks.db` 时，如果存在旧的 `data/tasks.json` 会自动导入，原 JSON 文件保留；
   之后即使清空清单再重启，也不会把旧数据导回来。
 - 删除撤销栈（最近 20 条）与对话回滚快照（最多 100 份）仍只在进程内存里，重启清空。
+
+## 对话存储
+
+聊天记录和任务分开存：`data/chat.db`（同样用 `node:sqlite`），两张表：
+
+- `conversations(id, title, created_at, updated_at)`：一段对话一行，标题取第一条用户消息的前 30 字。
+- `messages(seq, conversation_id, role, content, at, created_at)`：按 `seq` 递增，刷新后按原顺序恢复。
+
+接口：
+
+- `POST /api/chat` 的请求可以带 `conversationId`（续聊）和 `editFrom`（编辑历史时截断到第几条）；
+  新对话由服务端创建，会话 id 通过响应头 `X-Conversation-Id` 返回，响应体仍是 `{ reply }`。
+- `GET /api/conversations?q=关键词`：按标题或消息内容做 LIKE 搜索，按最近更新倒序，最多 50 条。
+- `GET /api/conversations/{id}`：返回会话元信息和完整消息列表。
+
+给模型的上下文在 `server/agent.ts` 里收口：`contextWindow()` 只取最近 20 条、单条最多 4000 字、
+总计最多约 12000 字，超出时从最旧的消息开始丢，保证最后一轮用户消息一定在。
 
 ## 数据模型
 
@@ -201,6 +218,8 @@ HTTP API（`server/openapi.yaml`）的创建接口保持原契约不变，仍只
 - 规则引擎覆盖常见说法，也支持用「，并 / 然后 / 再」连接的多件事；更绕的嵌套从句仍以模型模式为准。
 - 子任务支持添加、完成、删除，也支持在清单面板逐条勾选；暂不支持改名和调整顺序。
 - 删除撤销只存在进程内存里（最近 20 条），重启服务后不可再撤销；没有做持久化的回收站。
+- 历史对话列表最多返回最近 50 段，搜索是 SQLite `LIKE`（不做分词/模糊纠错）；聊天记录不跨设备同步。
+- 对话快照不随消息落盘，刷新页面后编辑历史消息只会重放对话，不会再回滚清单。
 - 对话快照同样只在内存里（最多 100 个），只覆盖通过 `/api/chat` 的轮次；重启或清空对话后，
   旧消息没有快照可回滚，会提示原因而不是假装回滚成功。
 - 重复任务目前是「完成一条 → 生成下一次」，到点提醒依赖前端浏览器通知，需要页面保持打开并允许通知；

@@ -8,6 +8,7 @@ import { test, type TestContext } from "node:test";
 import type { ChatMessage } from "../shared/chat.ts";
 import { defaultActivity } from "./activity.ts";
 import { createApp } from "./app.ts";
+import { createChatStore } from "./chat-store.ts";
 import { createJsonTaskStore } from "./task-store.ts";
 
 async function startTestApp(t: TestContext) {
@@ -17,8 +18,10 @@ async function startTestApp(t: TestContext) {
   const conversations: ChatMessage[][] = [];
   const modes: (string | undefined)[] = [];
   const store = createJsonTaskStore(filename);
+  const chats = createChatStore(join(directory, "chat.db"));
   const app = createApp({
     tasks: store,
+    chats,
     async reply(messages, mode) {
       conversations.push(messages);
       modes.push(mode);
@@ -47,7 +50,7 @@ async function startTestApp(t: TestContext) {
     };
   }
 
-  return { request, raw, conversations, modes, filename, store };
+  return { request, raw, conversations, modes, filename, store, chats };
 }
 
 test("任务 API 可以创建、列出、修改和删除任务", async (t) => {
@@ -113,6 +116,101 @@ test("对话请求可以把规则模式或智能模式带给智能体", async (t
   assert.equal((await request("POST", "/api/chat", { messages, mode: "llm" })).status, 200);
   assert.equal((await request("POST", "/api/chat", { messages, mode: "other" })).status, 400);
   assert.deepEqual(modes, ["rules", "llm"]);
+});
+
+test("对话会存进 SQLite，刷新后能按会话和关键词找回", async (t) => {
+  const { request, raw } = await startTestApp(t);
+  const firstMessage = { role: "user" as const, content: "记一下买牛奶" };
+  const firstRaw = await raw("POST", "/api/chat", { messages: [firstMessage] });
+  assert.equal(firstRaw.status, 200);
+  const conversationId = firstRaw.headers.get("X-Conversation-Id");
+  assert.ok(conversationId);
+  const reply = ((await firstRaw.json()) as { reply: string }).reply;
+  const second = await request("POST", "/api/chat", {
+    conversationId,
+    messages: [
+      firstMessage,
+      { role: "assistant", content: reply },
+      { role: "user", content: "我有哪些任务？" },
+    ],
+  });
+  assert.equal(second.status, 200);
+
+  const list = await request("GET", "/api/conversations");
+  assert.equal(list.status, 200);
+  const conversation = (
+    list.body as { conversations: { id: string; title: string; messageCount: number }[] }
+  ).conversations.find((item) => item.id === conversationId);
+  assert.equal(conversation?.title, "记一下买牛奶");
+  assert.equal(conversation?.messageCount, 4);
+
+  const detail = await request("GET", `/api/conversations/${conversationId}`);
+  assert.equal(detail.status, 200);
+  assert.deepEqual(
+    (detail.body as { messages: { role: string; content: string }[] }).messages.map((message) => [
+      message.role,
+      message.content,
+    ]),
+    [
+      ["user", "记一下买牛奶"],
+      ["assistant", reply],
+      ["user", "我有哪些任务？"],
+      ["assistant", "收到"],
+    ],
+  );
+
+  const searched = await request("GET", "/api/conversations?q=买牛奶");
+  assert.equal((searched.body as { conversations: unknown[] }).conversations.length, 1);
+  assert.equal((await request("GET", "/api/conversations/not-found")).status, 404);
+  assert.equal(
+    (await request("POST", "/api/chat", { conversationId: "not-found", messages: [firstMessage] }))
+      .status,
+    404,
+  );
+});
+
+test("编辑消息时只保留历史前缀，再写入改写后的消息", async (t) => {
+  const { request, raw } = await startTestApp(t);
+  const first = await raw("POST", "/api/chat", {
+    messages: [{ role: "user", content: "第一句" }],
+  });
+  const conversationId = first.headers.get("X-Conversation-Id");
+  assert.ok(conversationId);
+  const firstReply = ((await first.json()) as { reply: string }).reply;
+
+  await request("POST", "/api/chat", {
+    conversationId,
+    messages: [
+      { role: "user", content: "第一句" },
+      { role: "assistant", content: firstReply },
+      { role: "user", content: "第二句" },
+    ],
+  });
+
+  const edited = await request("POST", "/api/chat", {
+    conversationId,
+    editFrom: 2,
+    messages: [
+      { role: "user", content: "第一句" },
+      { role: "assistant", content: firstReply },
+      { role: "user", content: "改写后的第二句" },
+    ],
+  });
+  assert.equal(edited.status, 200);
+
+  const detail = await request("GET", `/api/conversations/${conversationId}`);
+  assert.deepEqual(
+    (detail.body as { messages: { role: string; content: string }[] }).messages.map((message) => [
+      message.role,
+      message.content,
+    ]),
+    [
+      ["user", "第一句"],
+      ["assistant", firstReply],
+      ["user", "改写后的第二句"],
+      ["assistant", "收到"],
+    ],
+  );
 });
 
 test("清单面板可以整组回写子任务的完成状态", async (t) => {

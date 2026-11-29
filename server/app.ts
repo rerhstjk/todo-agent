@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import { chatRequestSchema, type ChatMessage, type ChatMode } from "../shared/chat.ts";
+import type { ChatStore } from "./chat-store.ts";
 import { defaultSnapshots, type TaskSnapshots } from "./snapshots.ts";
 import type { TaskStore } from "./task-store.ts";
 import { taskRouter } from "./tasks.ts";
@@ -9,9 +10,10 @@ interface AppDependencies {
   reply(messages: ChatMessage[], mode?: ChatMode): Promise<string>;
   tasks: TaskStore;
   snapshots?: TaskSnapshots;
+  chats?: ChatStore;
 }
 
-export function createApp({ reply, tasks, snapshots = defaultSnapshots }: AppDependencies) {
+export function createApp({ reply, tasks, snapshots = defaultSnapshots, chats }: AppDependencies) {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
 
@@ -24,8 +26,38 @@ export function createApp({ reply, tasks, snapshots = defaultSnapshots }: AppDep
     const snapshotId = snapshots.capture(tasks);
     if (snapshotId) res.setHeader("X-Task-Snapshot", snapshotId);
 
-    const answer = await reply(input.data.messages, input.data.mode);
+    const { messages, mode, conversationId, editFrom } = input.data;
+    if (chats && conversationId && !chats.exists(conversationId)) {
+      return res.status(404).json({ error: "找不到这段对话，可能已经被删除。" });
+    }
+
+    const answer = await reply(messages, mode);
+    let activeConversationId = conversationId;
+    if (chats) {
+      const userMessage = messages.at(-1);
+      if (userMessage) {
+        if (!activeConversationId) activeConversationId = chats.createConversation(userMessage);
+        if (editFrom !== undefined) chats.truncate(activeConversationId, editFrom);
+        chats.append(activeConversationId, userMessage);
+        chats.append(activeConversationId, { role: "assistant", content: answer });
+      }
+    }
+    // 会话 id 放在响应头里，响应体保持原来的 { reply } 契约。
+    if (activeConversationId) res.setHeader("X-Conversation-Id", activeConversationId);
     res.json({ reply: answer });
+  });
+
+  app.get("/api/conversations", (req, res) => {
+    if (!chats) return res.json({ conversations: [] });
+    const query = typeof req.query.q === "string" ? req.query.q : "";
+    res.json({ conversations: chats.list(query) });
+  });
+
+  app.get("/api/conversations/:id", (req, res) => {
+    if (!chats) return res.status(404).json({ error: "找不到这段对话。" });
+    const conversation = chats.get(req.params.id);
+    if (!conversation) return res.status(404).json({ error: "找不到这段对话。" });
+    res.json(conversation);
   });
 
   app.post("/api/snapshots/:id/restore", (req, res) => {

@@ -29,11 +29,26 @@ export type ReplyResult = {
   reply: string;
   /** 服务端在这轮对话开始前拍下的清单快照，用于编辑历史消息时回滚。 */
   snapshotId?: string;
+  /** 这一轮所属的会话 id；新会话时由服务端创建。 */
+  conversationId?: string;
+};
+
+export type ConversationSummary = {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messageCount: number;
+};
+
+export type ConversationDetail = ConversationSummary & {
+  messages: { role: "user" | "assistant"; content: string; at?: string }[];
 };
 
 export async function requestReply(
   messages: ChatMessage[],
   mode?: ChatMode,
+  conversationId?: string | null,
+  editFrom?: number,
 ): Promise<ReplyResult> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), REPLY_TIMEOUT_MS);
@@ -42,7 +57,12 @@ export async function requestReply(
     response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages, ...(mode ? { mode } : {}) }),
+      body: JSON.stringify({
+        messages,
+        ...(mode ? { mode } : {}),
+        ...(conversationId ? { conversationId } : {}),
+        ...(editFrom !== undefined ? { editFrom } : {}),
+      }),
       signal: controller.signal,
     });
   } catch {
@@ -57,11 +77,24 @@ export async function requestReply(
   if (typeof body === "object" && body !== null) {
     if (response.ok && "reply" in body && typeof body.reply === "string") {
       const snapshotId = response.headers.get("X-Task-Snapshot") ?? undefined;
-      return { reply: body.reply, snapshotId };
+      const conversationId = response.headers.get("X-Conversation-Id") ?? undefined;
+      return { reply: body.reply, snapshotId, conversationId };
     }
     if ("error" in body && typeof body.error === "string") throw new Error(body.error);
   }
   throw new Error("服务暂时不可用。");
+}
+
+export async function fetchConversations(query = ""): Promise<ConversationSummary[]> {
+  const suffix = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : "";
+  const body = await request<{ conversations: ConversationSummary[] }>(
+    `/api/conversations${suffix}`,
+  );
+  return body.conversations;
+}
+
+export async function fetchConversation(id: string): Promise<ConversationDetail> {
+  return request<ConversationDetail>(`/api/conversations/${encodeURIComponent(id)}`);
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

@@ -39,6 +39,28 @@ export class ModelUnavailableError extends Error {
 }
 
 const MAX_TOOL_ROUNDS = 6;
+/** 只把最近 20 条消息带进模型，避免长对话把上下文撑爆。 */
+export const MAX_CONTEXT_MESSAGES = 20;
+/** 单条消息最多带 4000 字，20 条最多约 12k 字。 */
+export const MAX_CONTEXT_CHARS = 12_000;
+const MAX_MESSAGE_CHARS = 4_000;
+
+export function contextWindow(messages: ChatMessage[]): ChatMessage[] {
+  const windowed = messages.slice(-MAX_CONTEXT_MESSAGES).map((message) => ({
+    ...message,
+    content:
+      message.content.length > MAX_MESSAGE_CHARS
+        ? `${message.content.slice(0, MAX_MESSAGE_CHARS)}…`
+        : message.content,
+  }));
+  let used = windowed.reduce((total, message) => total + message.content.length, 0);
+  while (windowed.length > 1 && used > MAX_CONTEXT_CHARS) {
+    const dropped = windowed.shift();
+    if (!dropped) break;
+    used -= dropped.content.length;
+  }
+  return windowed;
+}
 
 const MODEL_TOOLS: ChatCompletionTool[] = toolSchemas;
 
@@ -92,7 +114,7 @@ async function askModel(
 
   const conversation: ChatCompletionMessageParam[] = [
     { role: "system", content: systemPrompt(now) },
-    ...messages.slice(-20).map((message): ChatCompletionMessageParam => ({
+    ...contextWindow(messages).map((message): ChatCompletionMessageParam => ({
       role: message.role,
       content: withSendTime(message),
     })),
