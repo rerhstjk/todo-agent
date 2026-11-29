@@ -306,6 +306,12 @@ export function runTool(
     switch (name) {
       case "create_task": {
         const args = createArgs.parse(rawArgs);
+        const startDate = normalizeDueDate(args.startDate ?? args.dueDate, now);
+        const startTime = normalizeDueTime(args.startTime ?? args.dueTime);
+        const reminderAt = normalizeReminderAt(args.reminderAt);
+        const wantsRemind = args.remind === true || reminderAt.length > 0;
+        // 只有日期（今天/明天/下午）的任务不能设提醒；必须有具体时刻或自定义提醒时刻。
+        const hasClock = startTime !== undefined || reminderAt.length > 0;
         const result = execute(
           store,
           {
@@ -314,21 +320,25 @@ export function runTool(
               title: args.title,
               // 「截止」已经并入「开始」：旧参数 dueDate/dueTime 仍接受，
               // 但统一落到开始时间，避免同一个时间既算开始又算截止。
-              startDate: normalizeDueDate(args.startDate ?? args.dueDate, now),
-              startTime: normalizeDueTime(args.startTime ?? args.dueTime),
+              startDate,
+              startTime,
               priority: parsePriority(args.priority) ?? undefined,
               effort: parseEffort(args.effort) ?? undefined,
               note: args.note?.trim() || undefined,
               tags: normalizeTags(args.tags),
               repeat: args.repeat,
-              remind: args.remind === true || (args.reminderAt?.length ?? 0) > 0,
-              reminderAt: normalizeReminderAt(args.reminderAt),
+              remind: wantsRemind && hasClock,
+              reminderAt: reminderAt.length > 0 ? reminderAt : undefined,
               subtasks: args.subtasks?.map((item) => item.trim()).filter(Boolean),
             },
           },
           now,
         );
-        return toolReply(result, now);
+        const outcome = toolReply(result, now);
+        if (wantsRemind && !hasClock) {
+          outcome.message += "（提醒需要具体时刻：只写今天、明天或上午/下午时不能设提醒，请先确认几点开始。）";
+        }
+        return outcome;
       }
       case "list_tasks": {
         const args = listArgs.parse(rawArgs ?? {});
@@ -420,6 +430,17 @@ export function runTool(
         if (args.reminderAt !== undefined) {
           const reminderAt = normalizeReminderAt(args.reminderAt);
           patch.reminderAt = reminderAt.length > 0 ? reminderAt : null;
+        }
+        if (patch.remind === true && !(patch.reminderAt?.length) && patch.startTime === undefined) {
+          const existing = store.list().find((task) => task.title === args.title && !task.done);
+          if (!existing?.startTime && !existing?.dueTime) {
+            return {
+              ok: false,
+              changed: false,
+              message:
+                "设提醒需要具体时刻。先写开始时间（例如「明天下午 3 点」），再打开提醒。",
+            };
+          }
         }
         if (args.tags !== undefined) {
           const tags = normalizeTags(args.tags);

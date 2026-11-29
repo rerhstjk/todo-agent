@@ -104,12 +104,13 @@ export function reminderPlan(task: ApiTask): TaskReminder[] {
   }
 
   const plan: TaskReminder[] = [];
-  const start = startMoment(task);
+  // 与服务端一致：没有具体时刻（只有日期）的任务不安排默认提醒。
+  const start = task.startTime ? startMoment(task) : undefined;
   if (start !== undefined) {
     const at = start - 30 * MINUTE;
     plan.push({ at, kind: "start", label: `开始前 30 分钟（${clockString(at)}）` });
   }
-  const due = deadline(task);
+  const due = task.dueTime ? deadline(task) : undefined;
   if (due !== undefined) {
     const at = due - 10 * MINUTE;
     plan.push({ at, kind: "due", label: `截止前 10 分钟（${clockString(at)}）` });

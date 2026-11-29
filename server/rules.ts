@@ -12,6 +12,7 @@ import {
   findDateText,
   findRelativeMoment,
   formatChineseDate,
+  relativeDayLabel,
   startOfDay,
   toClockString,
   toDateString,
@@ -52,6 +53,8 @@ type Intent =
       repeat?: Repeat;
       remind?: boolean;
       reminderAt?: string[];
+      /** 用户嘴上说了「提醒我」，但时间还不够具体；回复里要追问具体时刻。 */
+      remindRequested?: boolean;
     }
   | { kind: "reminder"; hint: string; enabled: boolean }
   | { kind: "reminderToggle" }
@@ -509,9 +512,10 @@ function createIntent(text: string, now: Date): Intent {
   let reminderAt: string[] | undefined;
   if (reminderBefore) {
     // 清单只有一个时间轴（开始时间），「提前 / 会前 / 截止前」都以它为准。
+    // 只有日期、没有具体时刻时不能设提醒，需要先追问几点开始。
     const date = startDate ?? momentDate;
-    const time = startTime ?? momentTime ?? "09:00";
-    if (date) {
+    const time = startTime ?? momentTime;
+    if (date && time) {
       reminderAt = [shiftMoment(date, time, -reminderBefore.minutes)];
       remind = true;
     }
@@ -559,6 +563,7 @@ function createIntent(text: string, now: Date): Intent {
     repeat,
     remind,
     reminderAt,
+    remindRequested: reminderLead || Boolean(reminderBefore),
   };
 }
 
@@ -802,6 +807,9 @@ export function ruleReply(store: TaskStore, messages: ChatMessage[], now = new D
   const answered = reminderFollowUp(store, messages);
   if (answered) return answered;
 
+  const reminderTime = reminderTimeFollowUp(store, messages, now);
+  if (reminderTime) return reminderTime;
+
   const scheduled = scheduleFollowUp(store, messages, now);
   if (scheduled) return scheduled;
 
@@ -819,27 +827,38 @@ export function ruleReply(store: TaskStore, messages: ChatMessage[], now = new D
 
   switch (intent.kind) {
     case "create": {
-      return chatReply(
-        execute(
-          store,
-          {
-            kind: "create",
-            input: {
-              title: intent.title,
-              startDate: intent.startDate,
-              startTime: intent.startTime,
-              priority: intent.priority,
-              effort: intent.effort,
-              tags: intent.tags,
-              repeat: intent.repeat,
-              remind: intent.remind,
-              reminderAt: intent.reminderAt,
-            },
+      const result = execute(
+        store,
+        {
+          kind: "create",
+          input: {
+            title: intent.title,
+            startDate: intent.startDate,
+            startTime: intent.startTime,
+            priority: intent.priority,
+            effort: intent.effort,
+            tags: intent.tags,
+            repeat: intent.repeat,
+            remind: intent.remind,
+            reminderAt: intent.reminderAt,
           },
-          now,
-        ),
+        },
         now,
       );
+      const reply = chatReply(result, now);
+      const task = result.task;
+      if (
+        intent.remindRequested &&
+        task &&
+        (task.startDate || task.dueDate) &&
+        !task.startTime &&
+        !task.dueTime &&
+        (task.reminderAt?.length ?? 0) === 0
+      ) {
+        return `${reply}
+要设提醒的话，还需要一个具体时刻（比如「明天下午 3 点」）；只写今天、明天或上午不行。`;
+      }
+      return reply;
     }
     case "list":
       return chatReply(execute(store, { kind: "list", scope: intent.scope }, now), now);
@@ -882,9 +901,9 @@ export function ruleReply(store: TaskStore, messages: ChatMessage[], now = new D
       );
       if (result.status !== "ok" || !result.task) return chatReply(result, now);
       const task = result.task;
-      if (intent.enabled && !task.startDate && !task.dueDate) {
+      if (intent.enabled && !task.startTime && !task.dueTime) {
         store.update(task.id, { remind: false });
-        return `「${task.title}」还没有开始或截止时间；先说个时间，我就能帮你设提醒。`;
+        return `「${task.title}」只有日期，没有具体时刻。要设提醒的话，先告诉我几点开始（比如「明天下午 3 点」）。`;
       }
       if (intent.enabled) {
         return `好，已给「${task.title}」打开提醒：${formatReminderPlan(task)}。`;
@@ -1025,6 +1044,52 @@ function scheduleFollowUp(
   return reply;
 }
 
+/** 用户答应设提醒、但任务只有日期时，追问到具体时刻后补上开始时间和提醒。 */
+function reminderTimeFollowUp(
+  store: TaskStore,
+  messages: ChatMessage[],
+  now: Date,
+): string | undefined {
+  const previous =
+    [...messages].reverse().find((message) => message.role === "assistant")?.content ?? "";
+  if (
+    !/需要(?:一个)?具体时刻|只有日期，没有具体时刻|还没有具体时刻|只写今天、明天或上午不行/.test(
+      previous,
+    )
+  ) {
+    return undefined;
+  }
+  const title = /「(.+?)」/.exec(previous)?.[1];
+  if (!title) return undefined;
+  const task = store.list().find((item) => item.title === title && !item.done);
+  if (!task) return undefined;
+
+  const text = messages.at(-1)?.content.trim() ?? "";
+  if (/^(?:不用|不要|不需要|算了|不设|取消)/.test(text)) return "好，不设提醒。";
+  const clock = findClockTime(text);
+  if (!clock) return undefined;
+
+  const parsed = findDateText(text, now);
+  let startDate = parsed?.value ?? task.startDate ?? task.dueDate;
+  if (!startDate) {
+    const today = startOfDay(now);
+    if (clock.day === "tomorrow") startDate = toDateString(addDays(today, 1));
+    else if (clock.day === "today") startDate = toDateString(today);
+    else startDate = clock.value > toClockString(now) ? toDateString(today) : toDateString(addDays(today, 1));
+  }
+  const result = execute(
+    store,
+    {
+      kind: "update",
+      hint: task.title,
+      patch: { startDate, startTime: clock.value, remind: true },
+    },
+    now,
+  );
+  if (result.status !== "ok" || !result.task) return chatReply(result, now);
+  return `好，已把「${task.title}」安排在${relativeDayLabel(startDate, now)} ${clock.value}，开始前 30 分钟提醒你。`;
+}
+
 function reminderFollowUp(store: TaskStore, messages: ChatMessage[]): string | undefined {
   const previous =
     [...messages].reverse().find((message) => message.role === "assistant")?.content ?? "";
@@ -1036,8 +1101,8 @@ function reminderFollowUp(store: TaskStore, messages: ChatMessage[]): string | u
 
   const text = messages.at(-1)?.content.trim() ?? "";
   if (/^(?:要|需要|好|好的|行|可以|设|设置|开|开启|打开)[吧了啊呀!！。]?$/.test(text)) {
-    if (!task.startDate && !task.dueDate) {
-      return `「${task.title}」还没有开始或截止时间；先说个时间，我就能帮你设提醒。`;
+    if (!task.startTime && !task.dueTime) {
+      return `「${task.title}」还没有具体时刻。要设提醒的话，先告诉我几点开始（比如「明天下午 3 点」）。`;
     }
     const updated = store.update(task.id, { remind: true }) ?? task;
     return `好，已给「${task.title}」打开提醒：${formatReminderPlan(updated)}。`;

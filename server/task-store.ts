@@ -230,6 +230,14 @@ export function normalizeTitle(title: string): string {
   return trimmed;
 }
 
+/** 提醒必须有具体时刻；只有日期（今天/明天/下午）的任务自动关掉提醒。 */
+function normalizeReminder(task: Task): void {
+  if (task.remind !== true) return;
+  const custom = normalizeReminderAt(task.reminderAt);
+  if (isTimeString(task.startTime) || isTimeString(task.dueTime) || custom.length > 0) return;
+  delete task.remind;
+}
+
 /** 把创建参数整理成一条完整任务；两个存储后端共用。 */
 export function buildTask(input: string | NewTask): Task {
   const draft = typeof input === "string" ? { title: input } : input;
@@ -263,6 +271,7 @@ export function buildTask(input: string | NewTask): Task {
     .map((title) => ({ id: randomUUID(), title: title.trim(), done: false }))
     .filter((subtask) => subtask.title.length > 0);
   if (subtasks.length > 0) task.subtasks = subtasks;
+  normalizeReminder(task);
   return task;
 }
 
@@ -276,6 +285,7 @@ export function applyTaskChanges(task: Task, changes: TaskPatch): void {
     else task[key] = value;
   }
   if (Array.isArray(task.reminderAt) && task.reminderAt.length > 0) task.remind = true;
+  normalizeReminder(task);
 }
 
 export function createJsonTaskStore(filename: string): TaskStore {

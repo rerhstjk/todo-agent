@@ -679,7 +679,7 @@ test("模型工具写具体时刻时落到开始时间", async () => {
 test("没提预计用时时不再追问，只问提醒", async () => {
   const { store, send } = fixture();
 
-  const created = await send("记一下明天写周报");
+  const created = await send("记一下明天上午10点写周报");
   assert.match(created, /要不要给「写周报」设个提醒/);
   assert.doesNotMatch(created, /大概要花多久/);
   assert.equal(store.list()[0]?.effort, undefined);
@@ -771,6 +771,33 @@ test("每周一和每月 15 号都能解析成具体日期", async () => {
   const monthly = store.list().find((task) => task.title === "交房租");
   assert.equal(monthly?.repeat, "monthly");
   assert.equal(monthly?.startDate, "2026-12-15");
+});
+
+test("只有日期没有具体时刻的任务不会设提醒，说了提醒也会先追问具体时刻", async () => {
+  const { store, send } = fixture();
+
+  const created = await send("记一下明天开会");
+  assert.doesNotMatch(created, /要不要给/);
+  assert.equal(store.list()[0]?.remind, undefined);
+
+  const asked = await send("给开会设提醒");
+  assert.match(asked, /具体时刻|几点开始/);
+  assert.notEqual(store.list()[0]?.remind, true);
+
+  const scheduled = await send("明天下午3点");
+  assert.match(scheduled, /安排在明天 15:00/);
+  const task = store.list()[0];
+  assert.equal(task?.startDate, "2026-11-27");
+  assert.equal(task?.startTime, "15:00");
+  assert.equal(task?.remind, true);
+});
+
+test("「提醒我明天开会」只写了日期时先问具体时刻，不直接设提醒", async () => {
+  const { store, send } = fixture();
+  const reply = await send("提醒我明天开会");
+  assert.match(reply, /具体时刻/);
+  assert.equal(store.list()[0]?.startTime, undefined);
+  assert.equal(store.list()[0]?.remind, undefined);
 });
 
 test("删除后可以用「撤销」恢复", async () => {
@@ -1051,6 +1078,19 @@ test("过了开始时刻的任务会归入逾期，不用等到第二天", async
 
   const reply = await send("哪些任务逾期了？");
   assert.match(reply, /开会/);
+});
+
+test("工具在只有日期时不会把提醒写进任务，并提示需要具体时刻", () => {
+  const { store } = fixture();
+  const outcome = runTool(
+    store,
+    "create_task",
+    { title: "写周报", startDate: "2026-11-28", remind: true },
+    NOW,
+  );
+  assert.equal(outcome.ok, true);
+  assert.match(outcome.message, /具体时刻/);
+  assert.equal(store.list()[0]?.remind, undefined);
 });
 
 test("工具只传 reminderAt 时也会打开提醒，并出现在任务数据里", () => {

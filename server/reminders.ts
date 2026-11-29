@@ -68,9 +68,10 @@ export function taskReminderMoments(task: Task): ReminderMoment[] {
 
   const moments: ReminderMoment[] = [];
   const startDate = taskStartDate(task);
-  if (startDate) {
-    const at =
-      atMoment(startDate, taskStartTime(task) ?? "09:00") - START_REMIND_BEFORE_MINUTES * MINUTE;
+  const startTime = taskStartTime(task);
+  // 只有日期、没有具体时刻的任务不安排提醒；只写「今天/明天」不算具体时间。
+  if (startDate && startTime) {
+    const at = atMoment(startDate, startTime) - START_REMIND_BEFORE_MINUTES * MINUTE;
     moments.push({
       at,
       kind: "start",
@@ -78,8 +79,9 @@ export function taskReminderMoments(task: Task): ReminderMoment[] {
     });
   }
   const dueDate = taskDueDate(task);
-  if (dueDate) {
-    const at = atMoment(dueDate, taskDueTime(task) ?? "23:59") - DUE_REMIND_BEFORE_MINUTES * MINUTE;
+  const dueTime = taskDueTime(task);
+  if (dueDate && dueTime) {
+    const at = atMoment(dueDate, dueTime) - DUE_REMIND_BEFORE_MINUTES * MINUTE;
     moments.push({
       at,
       kind: "due",

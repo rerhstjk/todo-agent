@@ -106,7 +106,8 @@ function ok(result: CommandResult): { ok: boolean; changed: boolean } {
 /** 有时间安排、又没打开提醒时，问一句要不要设提醒。 */
 function reminderAsk(task: Task): string | undefined {
   if (task.remind === true) return undefined;
-  if (!task.startDate && !task.dueDate) return undefined;
+  // 只有日期、没有具体时刻的任务不设提醒（「今天/明天/下午」都不算具体时间）。
+  if (!task.startTime && !task.dueTime) return undefined;
   return `要不要给「${task.title}」设个提醒？默认开始前 30 分钟，回「要」或「不用」。`;
 }
 
@@ -125,7 +126,12 @@ function createChat(result: CommandResult, now: Date): string {
       `「${task.title}」还没有安排时间。什么时候要做？回「今天」「明天下午 3 点」，或者「暂不设置」。`,
     );
   } else if (task.remind === true) {
-    lines.push(`提醒已经设好：${formatReminderPlan(task)}。`);
+    const plan = formatReminderPlan(task);
+    lines.push(
+      plan
+        ? `提醒已经设好：${plan}。`
+        : "要设提醒的话，还需要一个具体时刻（比如「明天下午 3 点」）；只写今天、明天或上午不行。",
+    );
   } else if (askReminder) {
     lines.push(askReminder);
   }

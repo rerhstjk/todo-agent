@@ -564,7 +564,7 @@ export function TaskPanel({
                   <span className={`mini-group group-${bucket}`}>{GROUP_META[bucket].label}</span>
                 )}
                 {repeat && <span className="repeat-tag">{repeat}</span>}
-                {(task.remind === true || (task.reminderAt?.length ?? 0) > 0) && (
+                {reminderDetail(task) !== "" && (
                   <span
                     className="bell"
                     title={`已设置提醒：${reminderDetail(task)}`}

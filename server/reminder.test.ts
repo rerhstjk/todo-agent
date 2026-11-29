@@ -47,6 +47,16 @@ test("用户指定了提醒时刻就只按指定时刻提醒", () => {
   assert.equal(dueReminders([meeting], atStartWindow, () => false).length, 0);
 });
 
+test("只有日期没有具体时刻的任务不会安排提醒", () => {
+  const dateOnly = task({ startDate: DATE, startTime: undefined });
+  assert.deepEqual(reminderPlan(dateOnly), []);
+  const now = new Date(2026, 10, 26, 8, 0).getTime();
+  assert.deepEqual(
+    dueReminders([dateOnly], now, () => false),
+    [],
+  );
+});
+
 test("没有打开提醒的任务不会进入提醒队列", () => {
   const meeting = task({ startDate: DATE, startTime: "10:00", remind: false });
   const now = new Date(2026, 10, 26, 9, 29, 40).getTime();
