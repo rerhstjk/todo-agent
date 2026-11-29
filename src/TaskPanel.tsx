@@ -10,6 +10,7 @@ import {
   effortText,
   endOfWeek,
   isOverdue,
+  startOfWeek,
   reminderDetail,
   startMoment,
   startText,
@@ -63,6 +64,26 @@ const GROUP_META: Record<DueBucket | "done", { label: string }> = {
 };
 
 const OPEN_GROUPS: Exclude<DueBucket, "overdue">[] = ["today", "tomorrow", "week", "more"];
+
+/** 时间筛选按日期判断，不再复用分组桶：本周包含今天，也不排除今天已经过点的任务。 */
+function matchesTimeFilter(
+  task: ApiTask,
+  filter: TimeFilter,
+  today: string,
+  weekStart: string,
+  weekEnd: string,
+): boolean {
+  if (filter === "all") return true;
+  const date = task.startDate ?? task.dueDate;
+  if (filter === "more") {
+    if (!date) return true;
+    return date > weekEnd && dueBucket(task, today, weekEnd) !== "tomorrow";
+  }
+  if (!date) return false;
+  if (filter === "today") return date === today;
+  if (filter === "tomorrow") return dueBucket(task, today, weekEnd) === "tomorrow";
+  return date >= weekStart && date <= weekEnd;
+}
 
 type EditDraft = {
   title: string;
@@ -235,6 +256,7 @@ export function TaskPanel({
   }, [status]);
 
   const today = toDateString(new Date());
+  const weekStart = startOfWeek();
   const weekEnd = endOfWeek();
 
   const allTags = [...new Set(tasks.flatMap((task) => task.tags ?? []))].sort((a, b) =>
@@ -260,12 +282,14 @@ export function TaskPanel({
       return false;
     if (effortFilter === "long" && !(hours !== undefined && hours > 3)) return false;
 
-    if (timeFilter !== "all" && dueBucket(task, today, weekEnd) !== timeFilter) return false;
+    if (!matchesTimeFilter(task, timeFilter, today, weekStart, weekEnd)) return false;
     return true;
   });
 
   const sorted = [...pool].sort(compareTasks);
-  const openTasks = sorted.filter((task) => !task.done && !isOverdue(task));
+  const openTasks = sorted.filter(
+    (task) => !task.done && (timeFilter !== "all" || !isOverdue(task)),
+  );
   const overdueTasks = sorted.filter((task) => isOverdue(task));
   const doneTasks = sorted.filter((task) => task.done);
   const trashPool = trash.filter((task) => {
@@ -304,11 +328,13 @@ export function TaskPanel({
   const shownGroups = groups.filter((group) => group.tasks.length > 0);
   // 只要清单里有过手动顺序，就按平铺顺序展示，避免分组把卡片又按日期拆开。
   const hasManualOrder = tasks.some((task) => typeof task.position === "number");
+  const flatOpen = status === "open" && timeFilter !== "all";
+  const flatList = hasManualOrder || flatOpen;
   // 拖动时先按当前分组的顺序摊平，拖动预览和落库都用这份顺序。
   const dragBase =
     status === "trash"
       ? []
-      : status === "open"
+      : status === "open" && !flatList
         ? shownGroups.flatMap((group) => group.tasks)
         : visible;
   const listEmpty = visible.length === 0 && !previewRows;
@@ -617,7 +643,7 @@ export function TaskPanel({
                 >
                   {task.title}
                 </button>
-                {hasManualOrder && status === "open" && (
+                {flatList && status === "open" && (
                   <span className={`mini-group group-${bucket}`}>{GROUP_META[bucket].label}</span>
                 )}
                 {repeat && <span className="repeat-tag">{repeat}</span>}
@@ -1387,7 +1413,7 @@ export function TaskPanel({
             <div className="panel-group panel-sorting" role="rowgroup">
               {previewRows.map(renderRow)}
             </div>
-          ) : hasManualOrder ? (
+          ) : flatList ? (
             <div className="panel-group" role="rowgroup">
               {visible.map(renderRow)}
             </div>

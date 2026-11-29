@@ -270,6 +270,13 @@ export function effortText(task: ApiTask): string {
   return `${hours} 小时`;
 }
 
+/** 本周的第一天（周一）。 */
+export function startOfWeek(today = new Date()): string {
+  const start = new Date(today);
+  start.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  return toDateString(start);
+}
+
 /** 本周的最后一天（周日）。 */
 export function endOfWeek(today = new Date()): string {
   const end = new Date(today);
