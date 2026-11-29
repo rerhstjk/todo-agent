@@ -99,14 +99,23 @@ export interface TaskPatch {
   subtasks?: Subtask[] | null;
 }
 
+/** 废纸篓最多保留的条数，超过后按删除顺序清掉最早的。 */
+export const TRASH_LIMIT = 20;
+
 export interface TaskStore {
   list(): Task[];
   get(id: string): Task | undefined;
   create(input: string | NewTask): Task;
   update(id: string, changes: TaskPatch): Task | undefined;
   remove(id: string): boolean;
-  /** 撤销最近一次删除；内存里只保留最近 20 条，重启后清空。 */
+  /** 撤销最近一次删除；SQLite 后端会持久化到废纸篓，JSON 后端只保留内存。 */
   restoreLast?(): Task | undefined;
+  /** 废纸篓：最近删除的任务，最新删的在最前。 */
+  listTrash?(): Task[];
+  /** 从废纸篓恢复指定任务；找不到返回 undefined。 */
+  restoreTrashed?(id: string): Task | undefined;
+  /** 清倒废纸篓，返回永久删除的条数。 */
+  emptyTrash?(): number;
   /** 对话编辑回滚：整份清单快照（深拷贝）。 */
   snapshotAll?(): Task[];
   /** 用快照覆盖整份清单并落盘。 */
@@ -289,7 +298,7 @@ export function createJsonTaskStore(filename: string): TaskStore {
     renameSync(temporary, filename);
   }
 
-  // 被删掉的任务先留在内存里，供「撤销」恢复；不落盘，重启后就没有了。
+  // 废纸篓：JSON 后端只放在内存里，重启后清空；SQLite 后端会落盘。
   const deleted: Task[] = [];
 
   return {
@@ -326,15 +335,15 @@ export function createJsonTaskStore(filename: string): TaskStore {
       const tasks = list();
       const task = tasks.find((item) => item.id === id);
       if (!task) return false;
-      deleted.push(structuredClone(task));
-      if (deleted.length > 20) deleted.shift();
+      deleted.unshift(structuredClone(task));
+      if (deleted.length > TRASH_LIMIT) deleted.pop();
 
       save(tasks.filter((item) => item.id !== id));
       return true;
     },
 
     restoreLast() {
-      const task = deleted.pop();
+      const task = deleted.shift();
       if (!task) return undefined;
       const tasks = list();
       // 极端情况下同 id 已经被重新创建，换一个 id 避免覆盖。
@@ -343,6 +352,28 @@ export function createJsonTaskStore(filename: string): TaskStore {
         : task;
       save([...tasks, restored]);
       return restored;
+    },
+
+    listTrash() {
+      return structuredClone(deleted);
+    },
+
+    restoreTrashed(id) {
+      const index = deleted.findIndex((task) => task.id === id);
+      if (index < 0) return undefined;
+      const [task] = deleted.splice(index, 1);
+      const tasks = list();
+      const restored = tasks.some((item) => item.id === task!.id)
+        ? { ...task!, id: randomUUID() }
+        : task!;
+      save([...tasks, restored]);
+      return restored;
+    },
+
+    emptyTrash() {
+      const count = deleted.length;
+      deleted.length = 0;
+      return count;
     },
   };
 }

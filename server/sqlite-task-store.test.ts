@@ -44,6 +44,54 @@ test("SQLite 存储支持增删改查，顺序与扩展字段都保留", () => {
   );
 });
 
+test("SQLite 的废纸篓会持久化删除的任务，可以恢复或清倒", () => {
+  const { file } = fixture();
+  const store = createSqliteTaskStore(file);
+  const first = store.create({ title: "买牛奶", tags: ["生活"] });
+  const second = store.create({ title: "取快递" });
+
+  assert.equal(store.remove(first.id), true);
+  assert.equal(store.remove(second.id), true);
+  assert.deepEqual(
+    (store.listTrash?.() ?? []).map((task) => task.title),
+    ["取快递", "买牛奶"],
+  );
+
+  const reopened = createSqliteTaskStore(file);
+  assert.deepEqual(
+    (reopened.listTrash?.() ?? []).map((task) => task.title),
+    ["取快递", "买牛奶"],
+  );
+
+  const restored = reopened.restoreTrashed?.(first.id);
+  assert.equal(restored?.id, first.id);
+  assert.equal(restored?.tags?.[0], "生活");
+  assert.deepEqual(
+    reopened.list().map((task) => task.title),
+    ["买牛奶"],
+  );
+
+  assert.equal(reopened.emptyTrash?.(), 1);
+  assert.deepEqual(reopened.listTrash?.(), []);
+  assert.equal(reopened.restoreTrashed?.("missing"), undefined);
+});
+
+test("SQLite 的废纸篓最多保留 20 条，超过后自动清掉最早的", () => {
+  const { file } = fixture();
+  const store = createSqliteTaskStore(file);
+  const tasks = Array.from({ length: 25 }, (_, index) => store.create(`任务${index}`));
+  for (const task of tasks) store.remove(task.id);
+
+  const trash = store.listTrash?.() ?? [];
+  assert.equal(trash.length, 20);
+  assert.equal(trash[0]?.title, "任务24");
+  assert.equal(trash[19]?.title, "任务5");
+  assert.equal(
+    trash.some((task) => ["任务0", "任务1", "任务2", "任务3", "任务4"].includes(task.title)),
+    false,
+  );
+});
+
 test("SQLite 的撤销会恢复原 id 与字段，同 id 已存在时换新 id", () => {
   const { file } = fixture();
   const store = createSqliteTaskStore(file);

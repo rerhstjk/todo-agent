@@ -19,7 +19,7 @@ import {
 } from "./task-dates.ts";
 
 type Priority = "high" | "normal" | "low";
-type Status = "open" | "overdue" | "done";
+type Status = "open" | "overdue" | "done" | "trash";
 type TimeFilter = "all" | "today" | "tomorrow" | "week" | "more";
 type PriorityFilter = "all" | Priority;
 type EffortFilter = "all" | "short" | "medium" | "long" | "none";
@@ -30,6 +30,11 @@ const STATUSES: { value: Status; label: string; empty: string }[] = [
   { value: "open", label: "待办", empty: "没有符合条件的待办，改改上面的筛选试试。" },
   { value: "overdue", label: "逾期", empty: "没有逾期的任务，节奏保持得不错。" },
   { value: "done", label: "已完成", empty: "还没有完成的任务。" },
+  {
+    value: "trash",
+    label: "废纸篓",
+    empty: "废纸篓是空的。删除的任务会先放在这里，可以恢复或清倒。",
+  },
 ];
 
 const TIME_OPTIONS: { value: TimeFilter; label: string }[] = [
@@ -98,6 +103,10 @@ export function TaskPanel({
   onEdit,
   onReorder,
   onAddSubtask,
+  trash,
+  trashLoading,
+  onRestoreTrashed,
+  onEmptyTrash,
 }: {
   tasks: ApiTask[];
   loading: boolean;
@@ -121,6 +130,11 @@ export function TaskPanel({
   onReorder: (ids: string[]) => void | Promise<void>;
   /** 在编辑表单里直接给任务加一条子任务。 */
   onAddSubtask: (task: ApiTask, title: string) => void | Promise<void>;
+  /** 废纸篓里的任务（列表接口单独返回，不在 tasks 里）。 */
+  trash: ApiTask[];
+  trashLoading: boolean;
+  onRestoreTrashed: (task: ApiTask) => void;
+  onEmptyTrash: () => void;
 }) {
   const [view, setView] = useState<"list" | "calendar">("list");
   const [status, setStatus] = useState<Status>("open");
@@ -137,6 +151,7 @@ export function TaskPanel({
   const [draft, setDraft] = useState<EditDraft | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [previewRows, setPreviewRows] = useState<ApiTask[] | null>(null);
+  const [emptyArmed, setEmptyArmed] = useState(false);
 
   useEffect(() => {
     if (!sortMenuOpen) return;
@@ -159,6 +174,22 @@ export function TaskPanel({
     const timer = window.setInterval(() => setNowTick((value) => value + 1), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!emptyArmed) return;
+    const timer = window.setTimeout(() => setEmptyArmed(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [emptyArmed]);
+
+  // 切换状态时收起编辑、多选和筛选，避免把上一页的状态带过去。
+  useEffect(() => {
+    setEditingId(null);
+    setDraft(null);
+    setSelectMode(false);
+    setSelected(new Set());
+    setEmptyArmed(false);
+    if (status === "trash") setShowFilters(false);
+  }, [status]);
 
   const today = toDateString(new Date());
   const weekEnd = endOfWeek();
@@ -194,14 +225,31 @@ export function TaskPanel({
   const openTasks = sorted.filter((task) => !task.done && !isOverdue(task));
   const overdueTasks = sorted.filter((task) => isOverdue(task));
   const doneTasks = sorted.filter((task) => task.done);
+  const trashPool = trash.filter((task) => {
+    if (tagFilter !== "all" && !(task.tags ?? []).includes(tagFilter)) return false;
+    if (!keyword) return true;
+    const haystack = [task.title, task.note ?? "", ...(task.tags ?? [])].join(" ").toLowerCase();
+    return haystack.includes(keyword);
+  });
   const counts: Record<Status, number> = {
     open: openTasks.length,
     overdue: overdueTasks.length,
     done: doneTasks.length,
+    trash: trashPool.length,
   };
 
-  const visible = status === "open" ? openTasks : status === "overdue" ? overdueTasks : doneTasks;
-  const emptyText = STATUSES.find((item) => item.value === status)?.empty ?? "";
+  const visible =
+    status === "open"
+      ? openTasks
+      : status === "overdue"
+        ? overdueTasks
+        : status === "done"
+          ? doneTasks
+          : trashPool;
+  const emptyText =
+    status === "trash" && trashLoading
+      ? "正在读取废纸篓…"
+      : (STATUSES.find((item) => item.value === status)?.empty ?? "");
 
   const groups: { key: DueBucket | "done"; tasks: ApiTask[] }[] =
     status === "open"
@@ -214,7 +262,12 @@ export function TaskPanel({
   // 只要清单里有过手动顺序，就按平铺顺序展示，避免分组把卡片又按日期拆开。
   const hasManualOrder = tasks.some((task) => typeof task.position === "number");
   // 拖动时先按当前分组的顺序摊平，拖动预览和落库都用这份顺序。
-  const dragBase = status === "open" ? shownGroups.flatMap((group) => group.tasks) : visible;
+  const dragBase =
+    status === "trash"
+      ? []
+      : status === "open"
+        ? shownGroups.flatMap((group) => group.tasks)
+        : visible;
   const listEmpty = visible.length === 0 && !previewRows;
   const selectedTasks = visible.filter((task) => selected.has(task.id));
 
@@ -327,6 +380,57 @@ export function TaskPanel({
     setSortMenuOpen(false);
     const ids = list.map((task) => task.id);
     if (ids.length > 0) void onReorder(ids);
+  }
+
+  function renderTrashRow(task: ApiTask) {
+    const subtasks = task.subtasks ?? [];
+    const priority = task.priority ?? "normal";
+    return (
+      <div className="panel-row panel-row-trash" key={task.id} role="row">
+        <div className="cell-title" role="cell">
+          <span className="trash-mark" aria-hidden="true">
+            🗑
+          </span>
+          <div className="task-body">
+            <div className="task-main">
+              <span className="task-title">{task.title}</span>
+              {(task.tags ?? []).map((tag) => (
+                <span className="tag-pill" key={tag}>
+                  #{tag}
+                </span>
+              ))}
+              {subtasks.length > 0 && (
+                <span className="subtask-count">子任务 {subtasks.length} 条</span>
+              )}
+            </div>
+            {task.note && (
+              <p className="task-note" title={task.note}>
+                {task.note}
+              </p>
+            )}
+          </div>
+        </div>
+        <span className="cell-start" role="cell">
+          {startText(task)}
+        </span>
+        <span className="cell-effort" role="cell">
+          {effortText(task)}
+        </span>
+        <span className="cell-priority" role="cell">
+          <span className={`priority ${priority}`}>{PRIORITY_LABELS[priority]}</span>
+        </span>
+        <span className="cell-delete" role="cell">
+          <button
+            className="restore"
+            aria-label={`恢复「${task.title}」`}
+            title="恢复到清单"
+            onClick={() => onRestoreTrashed(task)}
+          >
+            恢复
+          </button>
+        </span>
+      </div>
+    );
   }
 
   function renderRow(task: ApiTask) {
@@ -778,15 +882,34 @@ export function TaskPanel({
             aria-label="搜索任务"
             onChange={(event) => setQuery(event.target.value)}
           />
-          <button
-            type="button"
-            className={`panel-toggle${showFilters || activeFilters > 0 ? " active" : ""}`}
-            aria-expanded={showFilters}
-            onClick={() => setShowFilters((value) => !value)}
-          >
-            筛选{activeFilters > 0 ? ` ${activeFilters}` : ""}
-          </button>
-          {view === "list" && (
+          {status !== "trash" && (
+            <button
+              type="button"
+              className={`panel-toggle${showFilters || activeFilters > 0 ? " active" : ""}`}
+              aria-expanded={showFilters}
+              onClick={() => setShowFilters((value) => !value)}
+            >
+              筛选{activeFilters > 0 ? ` ${activeFilters}` : ""}
+            </button>
+          )}
+          {view === "list" && status === "trash" && (
+            <button
+              type="button"
+              className={`panel-toggle${emptyArmed ? " danger" : ""}`}
+              disabled={trash.length === 0}
+              onClick={() => {
+                if (!emptyArmed) {
+                  setEmptyArmed(true);
+                  return;
+                }
+                setEmptyArmed(false);
+                onEmptyTrash();
+              }}
+            >
+              {emptyArmed ? `确认清倒 ${trash.length} 项` : "清倒"}
+            </button>
+          )}
+          {view === "list" && status !== "trash" && (
             <>
               <button
                 type="button"
@@ -826,7 +949,7 @@ export function TaskPanel({
             </>
           )}
         </div>
-        {showFilters && (
+        {showFilters && status !== "trash" && (
           <div className="panel-filters">
             <select
               aria-label="按标签筛选"
@@ -886,7 +1009,7 @@ export function TaskPanel({
           {error}
         </p>
       )}
-      {view === "list" && selectMode && (
+      {view === "list" && selectMode && status !== "trash" && (
         <div className="panel-batch">
           <button type="button" className="batch-select" onClick={selectVisible}>
             {selectedTasks.length === visible.length ? "取消全选" : "全选当前"}
@@ -932,7 +1055,13 @@ export function TaskPanel({
             <span role="columnheader" aria-label="操作" />
           </div>
           {listEmpty ? (
-            <p className="panel-empty">{loading ? "正在读取清单…" : emptyText}</p>
+            <p className="panel-empty">
+              {status === "trash" ? emptyText : loading ? "正在读取清单…" : emptyText}
+            </p>
+          ) : status === "trash" ? (
+            <div className="panel-group panel-trash" role="rowgroup">
+              {visible.map(renderTrashRow)}
+            </div>
           ) : previewRows ? (
             <div className="panel-group panel-sorting" role="rowgroup">
               {previewRows.map(renderRow)}
@@ -954,7 +1083,11 @@ export function TaskPanel({
           )}
         </div>
       )}
-      <p className="panel-note">可以直接在对话里说「牛奶买好了」让小明更新清单。</p>
+      <p className="panel-note">
+        {status === "trash"
+          ? "废纸篓最多保留 20 条，超过后会自动清理最早删除的。"
+          : "可以直接在对话里说「牛奶买好了」让小明更新清单。"}
+      </p>
     </aside>
   );
 }

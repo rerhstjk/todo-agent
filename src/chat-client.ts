@@ -171,6 +171,21 @@ export function restoreSnapshot(id: string): Promise<{ restored: boolean; count:
   );
 }
 
+/** 废纸篓：被删除的任务列表（最新删的在最前）。 */
+export function fetchTrash(): Promise<ApiTask[]> {
+  return request<ApiTask[]>("/api/trash");
+}
+
+/** 从废纸篓恢复一条任务。 */
+export function restoreTrashedTask(id: string): Promise<ApiTask> {
+  return request<ApiTask>(`/api/trash/${encodeURIComponent(id)}/restore`, { method: "POST" });
+}
+
+/** 清倒废纸篓，永久删除所有任务，返回删除条数。 */
+export function emptyTrash(): Promise<{ deleted: number }> {
+  return request<{ deleted: number }>("/api/trash", { method: "DELETE" });
+}
+
 /** 撤销删除；count 用于批量删除后一次恢复多条。 */
 export function undoDelete(count = 1): Promise<ApiTask[]> {
   return request<ApiTask[]>("/api/tasks/undo", {

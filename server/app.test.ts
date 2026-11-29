@@ -311,6 +311,59 @@ test("删除后可以从撤销接口恢复完整任务", async (t) => {
   });
 });
 
+test("删除的任务进入废纸篓，可以恢复或清倒", async (t) => {
+  const { request } = await startTestApp(t);
+  const collection = "/api/tasks";
+
+  const first = (await request("POST", collection, { title: "买牛奶" })).body as { id: string };
+  const second = (await request("POST", collection, { title: "取快递" })).body as { id: string };
+  await request("PATCH", `${collection}/${first.id}`, { note: "低脂的" });
+
+  assert.equal((await request("DELETE", `${collection}/${first.id}`)).status, 204);
+  const trash = await request("GET", "/api/trash");
+  assert.equal(trash.status, 200);
+  assert.deepEqual(
+    (trash.body as { id: string; title: string; note?: string }[]).map((task) => [
+      task.title,
+      task.note,
+    ]),
+    [["买牛奶", "低脂的"]],
+  );
+
+  const restored = await request("POST", `/api/trash/${first.id}/restore`);
+  assert.equal(restored.status, 200);
+  assert.equal((restored.body as { id: string }).id, first.id);
+  const list = (await request("GET", collection)).body as { title: string }[];
+  assert.deepEqual(list.map((task) => task.title).sort(), ["买牛奶", "取快递"]);
+  assert.deepEqual(await request("POST", "/api/trash/missing/restore"), {
+    status: 404,
+    body: { error: "废纸篓里找不到这条任务。" },
+  });
+
+  assert.equal((await request("DELETE", `${collection}/${first.id}`)).status, 204);
+  assert.equal((await request("DELETE", `${collection}/${second.id}`)).status, 204);
+  assert.deepEqual(await request("DELETE", "/api/trash"), { status: 200, body: { deleted: 2 } });
+  assert.deepEqual(await request("GET", "/api/trash"), { status: 200, body: [] });
+});
+
+test("废纸篓超过 20 条时按删除顺序自动清理最早的", async (t) => {
+  const { request } = await startTestApp(t);
+  for (let index = 0; index < 21; index += 1) {
+    const created = (await request("POST", "/api/tasks", { title: `任务${index}` })).body as {
+      id: string;
+    };
+    await request("DELETE", `/api/tasks/${created.id}`);
+  }
+  const trash = (await request("GET", "/api/trash")).body as { title: string }[];
+  assert.equal(trash.length, 20);
+  assert.equal(trash[0]?.title, "任务20");
+  assert.equal(trash[19]?.title, "任务1");
+  assert.equal(
+    trash.some((task) => task.title === "任务0"),
+    false,
+  );
+});
+
 test("在面板上标记完成重复任务时，也会自动生成下一次", async (t) => {
   const { request, store } = await startTestApp(t);
   const task = await store.create({

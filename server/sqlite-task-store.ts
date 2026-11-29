@@ -8,6 +8,7 @@ import {
   parseTaskList,
   type NewTask,
   type Task,
+  TRASH_LIMIT,
   type TaskPatch,
   type TaskStore,
 } from "./task-store.ts";
@@ -29,6 +30,14 @@ export function createSqliteTaskStore(filename: string): TaskStore {
       data TEXT NOT NULL
     )
   `);
+  // 废纸篓单独一张表：删除任务时整条搬进来，清倒时才真正丢掉。
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS trash (
+      id TEXT PRIMARY KEY,
+      data TEXT NOT NULL,
+      deleted_at INTEGER NOT NULL
+    )
+  `);
 
   const listStatement = db.prepare("SELECT data FROM tasks ORDER BY seq");
   const getStatement = db.prepare("SELECT data FROM tasks WHERE id = ?");
@@ -36,6 +45,22 @@ export function createSqliteTaskStore(filename: string): TaskStore {
   const updateStatement = db.prepare("UPDATE tasks SET data = ? WHERE id = ?");
   const deleteStatement = db.prepare("DELETE FROM tasks WHERE id = ?");
   const clearStatement = db.prepare("DELETE FROM tasks");
+  const trashListStatement = db.prepare(
+    "SELECT data FROM trash ORDER BY deleted_at DESC, rowid DESC",
+  );
+  const trashLatestStatement = db.prepare(
+    "SELECT id, data FROM trash ORDER BY deleted_at DESC, rowid DESC LIMIT 1",
+  );
+  const trashGetStatement = db.prepare("SELECT data FROM trash WHERE id = ?");
+  const trashInsertStatement = db.prepare(
+    "INSERT OR REPLACE INTO trash (id, data, deleted_at) VALUES (?, ?, ?)",
+  );
+  const trashDeleteStatement = db.prepare("DELETE FROM trash WHERE id = ?");
+  const trashClearStatement = db.prepare("DELETE FROM trash");
+  const trashCountStatement = db.prepare("SELECT COUNT(*) AS n FROM trash");
+  const trashPruneStatement = db.prepare(
+    "DELETE FROM trash WHERE id IN (SELECT id FROM trash ORDER BY deleted_at ASC, rowid ASC LIMIT ?)",
+  );
 
   function rowToTask(row: unknown): Task {
     const data = (row as { data: string }).data;
@@ -46,8 +71,12 @@ export function createSqliteTaskStore(filename: string): TaskStore {
     return listStatement.all().map(rowToTask);
   }
 
-  // 被删掉的任务先留在内存里，供「撤销」恢复；不落盘，重启后就没有了。
-  const deleted: Task[] = [];
+  function insertTask(task: Task): Task {
+    const existing = getStatement.get(task.id);
+    const restored = existing ? { ...task, id: randomUUID() } : task;
+    insertStatement.run(restored.id, JSON.stringify(restored));
+    return restored;
+  }
 
   return {
     list,
@@ -75,19 +104,38 @@ export function createSqliteTaskStore(filename: string): TaskStore {
     remove(id) {
       const row = getStatement.get(id);
       if (!row) return false;
-      deleted.push(structuredClone(rowToTask(row)));
-      if (deleted.length > 20) deleted.shift();
+      const task = rowToTask(row);
+      trashInsertStatement.run(id, JSON.stringify(task), Date.now());
       deleteStatement.run(id);
+      // 超过上限就按删除顺序清掉最早的几条。
+      const count = (trashCountStatement.get() as { n: number }).n;
+      if (count > TRASH_LIMIT) trashPruneStatement.run(count - TRASH_LIMIT);
       return true;
     },
 
     restoreLast() {
-      const task = deleted.pop();
-      if (!task) return undefined;
-      const existing = getStatement.get(task.id);
-      const restored = existing ? { ...task, id: randomUUID() } : task;
-      insertStatement.run(restored.id, JSON.stringify(restored));
-      return restored;
+      const row = trashLatestStatement.get() as { id: string; data: string } | undefined;
+      if (!row) return undefined;
+      const task = parseTaskList([JSON.parse(row.data)])[0] as Task;
+      trashDeleteStatement.run(row.id);
+      return insertTask(task);
+    },
+
+    listTrash() {
+      return trashListStatement.all().map(rowToTask);
+    },
+
+    restoreTrashed(id) {
+      const row = trashGetStatement.get(id);
+      if (!row) return undefined;
+      trashDeleteStatement.run(id);
+      return insertTask(rowToTask(row));
+    },
+
+    emptyTrash() {
+      const count = (trashCountStatement.get() as { n: number }).n;
+      trashClearStatement.run();
+      return count;
     },
 
     snapshotAll() {

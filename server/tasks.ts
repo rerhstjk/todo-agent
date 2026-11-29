@@ -121,3 +121,26 @@ export function taskRouter(tasks: TaskStore, activity: ActivityLog = defaultActi
 
   return router;
 }
+
+/** 废纸篓：删除的任务先放这里，可以恢复或一次性清倒。 */
+export function trashRouter(tasks: TaskStore, activity: ActivityLog = defaultActivity) {
+  const router = Router();
+
+  router.get("/", (_req, res) => {
+    res.json((tasks.listTrash?.() ?? []).map(wireTask));
+  });
+
+  router.post("/:id/restore", (req, res) => {
+    const task = tasks.restoreTrashed?.(req.params.id);
+    if (!task) return res.status(404).json({ error: "废纸篓里找不到这条任务。" });
+    activity.record({ kind: "restored", title: task.title });
+    res.json(wireTask(task));
+  });
+
+  router.delete("/", (_req, res) => {
+    const deleted = tasks.emptyTrash?.() ?? 0;
+    res.json({ deleted });
+  });
+
+  return router;
+}

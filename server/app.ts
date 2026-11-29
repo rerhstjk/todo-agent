@@ -4,7 +4,7 @@ import { chatRequestSchema, type ChatMessage, type ChatMode } from "../shared/ch
 import type { ChatStore } from "./chat-store.ts";
 import { defaultSnapshots, type TaskSnapshots } from "./snapshots.ts";
 import type { TaskStore } from "./task-store.ts";
-import { taskRouter } from "./tasks.ts";
+import { taskRouter, trashRouter } from "./tasks.ts";
 
 interface AppDependencies {
   reply(messages: ChatMessage[], mode?: ChatMode): Promise<string>;
@@ -68,6 +68,7 @@ export function createApp({ reply, tasks, snapshots = defaultSnapshots, chats }:
   });
 
   app.use("/api/tasks", taskRouter(tasks));
+  app.use("/api/trash", trashRouter(tasks));
   app.use("/api", (_req, res) => res.status(404).json({ error: "接口不存在。" }));
   app.use(handleApiError);
 

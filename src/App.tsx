@@ -22,6 +22,9 @@ import {
   updateTaskFields,
   deleteTask,
   undoDelete,
+  fetchTrash,
+  restoreTrashedTask,
+  emptyTrash,
   type ApiTask,
   type TaskEditFields,
   type ConversationSummary,
@@ -56,6 +59,8 @@ export default function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyQuery, setHistoryQuery] = useState("");
   const [tasks, setTasks] = useState<ApiTask[]>([]);
+  const [trash, setTrash] = useState<ApiTask[]>([]);
+  const [trashLoading, setTrashLoading] = useState(true);
   const [tasksLoading, setTasksLoading] = useState(true);
   const [tasksError, setTasksError] = useState("");
   const [panelNotice, setPanelNotice] = useState("");
@@ -208,6 +213,17 @@ export default function App() {
     requestAnimationFrame(() => input.current?.focus());
   }
 
+  const refreshTrash = useCallback(async () => {
+    setTrashLoading(true);
+    try {
+      setTrash(await fetchTrash());
+    } catch {
+      // 废纸篓读取失败不影响主清单，错误在下次操作时统一提示。
+    } finally {
+      setTrashLoading(false);
+    }
+  }, []);
+
   const refreshTasks = useCallback(async () => {
     setTasksLoading(true);
     try {
@@ -218,7 +234,8 @@ export default function App() {
     } finally {
       setTasksLoading(false);
     }
-  }, []);
+    void refreshTrash();
+  }, [refreshTrash]);
 
   useEffect(() => {
     void refreshTasks();
@@ -458,6 +475,31 @@ export default function App() {
     await Promise.allSettled(open.map((task) => setTaskDone(task.id, true)));
     notifyAgent(`已通知小明：完成 ${open.length} 项任务`);
     void refreshTasks();
+  }
+
+  async function restoreFromTrash(task: ApiTask) {
+    try {
+      await restoreTrashedTask(task.id);
+      setTasksError("");
+      notifyAgent(`已从废纸篓恢复「${task.title}」`);
+    } catch (cause) {
+      setTasksError(cause instanceof Error ? cause.message : "恢复任务失败。");
+    } finally {
+      void refreshTasks();
+    }
+  }
+
+  async function emptyTrashNow() {
+    try {
+      const { deleted } = await emptyTrash();
+      setUndo(null);
+      setTasksError("");
+      notifyAgent(`已清倒废纸篓，永久删除 ${deleted} 项任务`);
+    } catch (cause) {
+      setTasksError(cause instanceof Error ? cause.message : "清倒废纸篓失败。");
+    } finally {
+      void refreshTasks();
+    }
   }
 
   async function batchDelete(items: ApiTask[]) {
@@ -767,6 +809,10 @@ export default function App() {
           onEdit={editTaskFields}
           onReorder={reorderTasks}
           onAddSubtask={addSubtask}
+          trash={trash}
+          trashLoading={trashLoading}
+          onRestoreTrashed={(task) => void restoreFromTrash(task)}
+          onEmptyTrash={() => void emptyTrashNow()}
         />
       </main>
     </div>

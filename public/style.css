@@ -1971,3 +1971,46 @@ textarea {
   flex-direction: column;
   gap: 3px;
 }
+
+/* 废纸篓 */
+.panel-row-trash {
+  background: #fbfcfe;
+}
+
+.panel-row-trash .cell-title {
+  padding-left: 23px;
+}
+
+.trash-mark {
+  width: 20px;
+  font-size: 14px;
+  line-height: 1.5;
+  opacity: 0.55;
+}
+
+.restore {
+  padding: 3px 8px;
+  border: 1px solid #d6dcea;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #103ae1;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.restore:hover {
+  border-color: #b9c6ea;
+  background: #eef2ff;
+}
+
+.panel-toggle.danger {
+  border-color: #f0c6c1;
+  background: #fff6f5;
+  color: #c02a1d;
+}
+
+.panel-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
