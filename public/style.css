@@ -841,7 +841,7 @@ textarea {
   color: #8b95a8;
 }
 .panel-row-head span:first-child {
-  padding-left: 51px;
+  padding-left: 69px;
 }
 
 .panel-row-head span {
@@ -957,14 +957,23 @@ textarea {
   white-space: nowrap;
 }
 .drag-handle {
-  width: 12px;
-  flex: 0 0 12px;
-  color: #b6becd;
-  font-size: 13px;
-  line-height: 1.6;
-  text-align: center;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  margin-top: -4px;
+  border-radius: 7px;
+  color: #8b95a8;
+  font-size: 17px;
+  line-height: 1;
   cursor: grab;
   user-select: none;
+}
+
+.drag-handle:hover {
+  background: #eef2ff;
+  color: #103ae1;
 }
 
 .drag-handle:active {
