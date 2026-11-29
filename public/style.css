@@ -1889,66 +1889,128 @@ textarea {
   border-color: #9db9ea;
   background: #e9f1ff;
 }
-.message-quick-picker {
+.message div.message-quick-picker {
   flex-basis: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid #d7e2f5;
-  border-radius: 10px;
-  background: #f8fbff;
-}
-.message-quick-picker input {
-  border: 1px solid #d7dce6;
-  border-radius: 6px;
-  padding: 4px 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  gap: 10px 12px;
+  align-items: end;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid #e3e8f1;
+  border-radius: 12px;
   background: #ffffff;
-  color: #333a49;
-  font: inherit;
-  font-size: 12.5px;
-}
-.message-quick-picker .picker-time {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  box-shadow: 0 1px 2px rgb(16 36 74 / 4%);
 }
 
-.message-quick-picker .picker-time select {
-  border: 1px solid #d7dce6;
-  border-radius: 6px;
-  padding: 4px 4px;
+.message .picker-field,
+.message .picker-actions {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.message-quick-picker .picker-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.message-quick-picker .picker-label {
+  color: #6b768c;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.message-quick-picker input[type="date"] {
+  width: 100%;
+  height: 40px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid #dde3ee;
+  border-radius: 8px;
   background: #ffffff;
-  color: #333a49;
+  color: #2f3646;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13.5px;
+}
+
+.message-quick-picker .picker-time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.message-quick-picker .picker-time input {
+  flex: 0 0 auto;
+  width: 58px;
+  height: 40px;
+  padding: 0 4px;
+  border: 1px solid #dde3ee;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #2f3646;
+  font: inherit;
+  font-size: 14px;
+  text-align: center;
+}
+
+.message-quick-picker .picker-time input::placeholder {
+  color: #aeb7c6;
 }
 
 .message-quick-picker .picker-colon {
-  color: #7a8498;
+  color: #8b95a8;
+  font-size: 14px;
+}
+
+.message-quick-picker .picker-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
 }
 
 .message-quick-picker .picker-confirm {
+  min-width: 72px;
+  height: 36px;
+  padding: 0 18px;
   border: 0;
-  border-radius: 6px;
-  padding: 5px 12px;
+  border-radius: 8px;
   background: #103ae1;
   color: #ffffff;
-  font-size: 12.5px;
+  font: inherit;
+  font-size: 13.5px;
   cursor: pointer;
 }
+
 .message-quick-picker .picker-confirm:disabled {
   opacity: 0.5;
   cursor: default;
 }
+
 .message-quick-picker .picker-cancel {
-  border: 0;
-  background: transparent;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid #e3e8f1;
+  border-radius: 8px;
+  background: #ffffff;
   color: #56627a;
-  font-size: 12.5px;
+  font: inherit;
+  font-size: 13.5px;
   cursor: pointer;
 }
+
+@media (max-width: 640px) {
+  .message-quick-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .quick-chip.pick-time {
   border-style: dashed;
 }

@@ -4,8 +4,6 @@ import { parseChatTasks, type ChatTaskRow } from "./task-message.ts";
 import { quickRepliesFor } from "./suggestions.ts";
 import { toDateString } from "./task-dates.ts";
 
-const HOURS = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, "0"));
-const MINUTES = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, "0"));
 
 interface ChatHistoryProps {
   messages: ChatMessage[];
@@ -151,64 +149,83 @@ export function ChatHistory({ messages, pending, onEditMessage, onQuickReply }: 
                         )}
                         {pickingTime && (
                           <div className="message-quick-picker">
-                            <input
-                              type="date"
-                              value={pickDate}
-                              aria-label="选择日期"
-                              onChange={(event) => setPickDate(event.target.value)}
-                            />
-                            <span className="picker-time">
-                              <select
-                                aria-label="选择小时"
-                                value={pickHour}
-                                onChange={(event) => setPickHour(event.target.value)}
+                            <label className="picker-field picker-date">
+                              <span className="picker-label">开始日期</span>
+                              <input
+                                type="date"
+                                value={pickDate}
+                                onChange={(event) => setPickDate(event.target.value)}
+                              />
+                            </label>
+                            <div className="picker-field picker-time-field">
+                              <span className="picker-label">开始时刻</span>
+                              <span className="picker-time">
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={0}
+                                  max={23}
+                                  placeholder="时"
+                                  aria-label="选择小时"
+                                  value={pickHour}
+                                  onChange={(event) => setPickHour(event.target.value)}
+                                />
+                                <span className="picker-colon">:</span>
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={0}
+                                  max={59}
+                                  step={5}
+                                  placeholder="分"
+                                  aria-label="选择分钟"
+                                  value={pickMinute}
+                                  onChange={(event) => setPickMinute(event.target.value)}
+                                />
+                              </span>
+                            </div>
+                            <div className="picker-actions">
+                              <button
+                                type="button"
+                                className="picker-confirm"
+                                disabled={!pickDate}
+                                onClick={() => {
+                                  if (!pickDate) return;
+                                  const hourNumber = pickHour === "" ? undefined : Number(pickHour);
+                                  const minuteNumber = pickMinute === "" ? undefined : Number(pickMinute);
+                                  const validHour =
+                                    hourNumber === undefined
+                                      ? minuteNumber === undefined ? undefined : 0
+                                      : hourNumber >= 0 && hourNumber <= 23
+                                        ? hourNumber
+                                        : undefined;
+                                  const validMinute =
+                                    minuteNumber === undefined
+                                      ? hourNumber === undefined ? undefined : 0
+                                      : minuteNumber >= 0 && minuteNumber <= 59
+                                        ? minuteNumber
+                                        : undefined;
+                                  const time =
+                                    validHour !== undefined && validMinute !== undefined
+                                      ? `${String(validHour).padStart(2, "0")}:${String(validMinute).padStart(2, "0")}`
+                                      : "";
+                                  const text = time ? `${pickDate} ${time}` : pickDate;
+                                  setPickingTime(false);
+                                  setPickHour("");
+                                  setPickMinute("");
+                                  onQuickReply(text);
+                                }}
                               >
-                                <option value="">时</option>
-                                {HOURS.map((hour) => (
-                                  <option key={hour} value={hour}>
-                                    {hour}
-                                  </option>
-                                ))}
-                              </select>
-                              <span className="picker-colon">:</span>
-                              <select
-                                aria-label="选择分钟"
-                                value={pickMinute}
-                                onChange={(event) => setPickMinute(event.target.value)}
+                                确定
+                              </button>
+                              <button
+                                type="button"
+                                className="picker-cancel"
+                                onClick={() => setPickingTime(false)}
                               >
-                                <option value="">分</option>
-                                {MINUTES.map((minute) => (
-                                  <option key={minute} value={minute}>
-                                    {minute}
-                                  </option>
-                                ))}
-                              </select>
-                            </span>
-                            <button
-                              type="button"
-                              className="picker-confirm"
-                              disabled={!pickDate}
-                              onClick={() => {
-                                if (!pickDate) return;
-                                const hour = pickHour || (pickMinute ? "00" : "");
-                                const minute = pickMinute || (pickHour ? "00" : "");
-                                const time = hour && minute ? `${hour}:${minute}` : "";
-                                const text = time ? `${pickDate} ${time}` : pickDate;
-                                setPickingTime(false);
-                                setPickHour("");
-                                setPickMinute("");
-                                onQuickReply(text);
-                              }}
-                            >
-                              确定
-                            </button>
-                            <button
-                              type="button"
-                              className="picker-cancel"
-                              onClick={() => setPickingTime(false)}
-                            >
-                              取消
-                            </button>
+                                取消
+                              </button>
+                            </div>
                           </div>
                         )}
                       </div>
