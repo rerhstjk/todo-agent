@@ -50,6 +50,8 @@
   （Chrome/Edge）；输入框上方预设提示词。
 - **双引擎**：不配置 `DEEPSEEK_API_KEY` 时走确定性规则引擎；配置后走 DeepSeek 工具调用，
   模型超时或报错会自动回退规则引擎，并避免重复写入。
+  想强制只走模型（不兜底）时设置 `XIAOMING_MODE=llm`：缺密钥或模型报错会直接把原因回给页面，
+  不会悄悄改走规则引擎；`XIAOMING_MODE=rules` 则相反，只用规则引擎。
 
 ## 快速开始
 
@@ -68,7 +70,7 @@ Windows PowerShell 用 `Copy-Item .env.example .env`。更多细节见[本地开
 ## 验证方式
 
 ```sh
-npm test          # 107 个离线测试：命令层、验收对话、API、模型工具循环、时区、SQLite
+npm test          # 110 个离线测试：命令层、验收对话、API、模型工具循环、时区、SQLite
 npm run demo      # 不开服务、不花模型费用，在终端跑一遍验收对话与扩展场景
 npm run typecheck
 npm run build

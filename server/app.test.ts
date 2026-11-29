@@ -329,3 +329,30 @@ test("没有开始时间和工作量的任务也能保存备注，空字段可�
   assert.equal(cleared.body.note, undefined);
   assert.equal(cleared.body.startDate, undefined);
 });
+
+test("强制模型模式的错误会带可读信息返回，而不是笼统的 500", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "todo-agent-model-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createJsonTaskStore(join(directory, "tasks.json"));
+  const app = createApp({
+    tasks: store,
+    async reply() {
+      const error = new Error("需要在 .env 中填写 DEEPSEEK_API_KEY，然后重启服务。");
+      (error as Error & { exposeToClient?: boolean }).exposeToClient = true;
+      throw error;
+    },
+  });
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => server[Symbol.asyncDispose]());
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+
+  const response = await fetch(`http://127.0.0.1:${port}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "记一下买牛奶" }] }),
+  });
+  assert.equal(response.status, 502);
+  const body = (await response.json()) as { error: string };
+  assert.match(body.error, /DEEPSEEK_API_KEY/);
+});

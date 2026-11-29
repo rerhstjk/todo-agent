@@ -782,7 +782,7 @@ test("没有可撤销的删除时会明确说明", async () => {
   assert.match(reply, /没有可以撤销的删除/);
 });
 
-test("模型超时抛错时退回规则引擎", async () => {
+test("模型超时抛错时，auto 模式退回规则引擎", async () => {
   const { store } = fixture();
   const client = scriptedClient(() => {
     throw new Error("Request timed out");
@@ -791,11 +791,39 @@ test("模型超时抛错时退回规则引擎", async () => {
     [{ role: "user", content: "记一下买牛奶" }],
     store,
     NOW,
-    "llm",
+    "auto",
     client,
   );
   assert.match(reply, /已记下「买牛奶」/);
   assert.equal(store.list()[0]?.title, "买牛奶");
+});
+
+test("强制模型模式下没有密钥会直接报错，而不是走规则引擎", async () => {
+  const { store } = fixture();
+  const previous = process.env.DEEPSEEK_API_KEY;
+  delete process.env.DEEPSEEK_API_KEY;
+  try {
+    await assert.rejects(
+      answer([{ role: "user", content: "记一下买牛奶" }], store, NOW, "llm"),
+      /DEEPSEEK_API_KEY/,
+    );
+    assert.equal(store.list().length, 0);
+  } finally {
+    if (previous === undefined) delete process.env.DEEPSEEK_API_KEY;
+    else process.env.DEEPSEEK_API_KEY = previous;
+  }
+});
+
+test("强制模型模式下模型报错会抛出，不会悄悄改用规则引擎", async () => {
+  const { store } = fixture();
+  const client = scriptedClient(() => {
+    throw new Error("Request timed out");
+  });
+  await assert.rejects(
+    answer([{ role: "user", content: "记一下买牛奶" }], store, NOW, "llm", client),
+    /模型调用失败.*Request timed out/,
+  );
+  assert.equal(store.list().length, 0);
 });
 
 test("模型工具也能撤销最近一次删除", () => {

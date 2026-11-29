@@ -28,6 +28,16 @@ export type { ChatMessage } from "../shared/chat.ts";
 
 export type AgentMode = "auto" | "rules" | "llm";
 
+/** 强制模型模式下，错误要原样回给前端，而不是变成笼统的 500。 */
+export class ModelUnavailableError extends Error {
+  readonly exposeToClient = true;
+
+  constructor(message: string) {
+    super(message);
+    this.name = "ModelUnavailableError";
+  }
+}
+
 const MAX_TOOL_ROUNDS = 6;
 
 const MODEL_TOOLS: ChatCompletionTool[] = toolSchemas;
@@ -51,6 +61,11 @@ export async function answer(
   mode: AgentMode = resolveMode(),
   client?: ModelClient,
 ): Promise<string> {
+  if (mode === "llm" && !process.env.DEEPSEEK_API_KEY && !client) {
+    throw new ModelUnavailableError(
+      "强制模型模式（XIAOMING_MODE=llm）需要先在 .env 中填写 DEEPSEEK_API_KEY，然后重启服务。",
+    );
+  }
   if (mode === "rules" || (mode === "auto" && !process.env.DEEPSEEK_API_KEY)) {
     return ruleReply(store, messages, now);
   }
@@ -59,6 +74,10 @@ export async function answer(
     return await askModel(messages, store, now, client);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
+    if (mode === "llm") {
+      console.error(`[xiaoming] 模型调用失败（强制模型模式，不兜底）：${reason}`);
+      throw new ModelUnavailableError(`模型调用失败：${reason}`);
+    }
     console.error(`[xiaoming] 模型调用失败，改用规则引擎兜底：${reason}`);
     return ruleReply(store, messages, now);
   }
